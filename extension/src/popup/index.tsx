@@ -1,0 +1,19 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+function Popup() {
+  const [status, setStatus] = useState<any>(null);
+  useEffect(() => {
+    (globalThis as any).browser.runtime.sendMessage({ type: "GET_STATUS" }).then(setStatus);
+  }, []);
+  return (
+    <div style={{ width: 320, padding: 16, background: "#0a0a0a", color: "#f5f5f5", fontFamily: "sans-serif" }}>
+      <h2 style={{ color: "#facc15", margin: "0 0 8px" }}>RustyPass</h2>
+      <div>Status: {status?.success ? (status.data?.unlocked ? "Unlocked" : "Locked") : "Disconnected"}</div>
+      <div>Entries: {status?.data?.entry_count ?? 0}</div>
+    </div>
+  );
+}
+
+const root = createRoot(document.getElementById("root")!);
+root.render(<Popup />);

@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "RustyPass",
+  "version": "0.1.0",
+  "description": "RustyPass Firefox companion",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rustypass@rustypass.local",
+      "strict_min_version": "109.0"
+    }
+  },
+  "permissions": ["activeTab", "nativeMessaging", "storage"],
+  "host_permissions": ["https://*/*"],
+  "background": { "scripts": ["background.js"] },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icons/icon16.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
+
+
+
+

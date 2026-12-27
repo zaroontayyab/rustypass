@@ -12,21 +12,10 @@ dist/
 dist-ssr/
 *.local
 
-# Tauri
-src-tauri/target/
-src-tauri/gen/
-src-tauri/icons/
-
-# Rust
-target/
-*.rs.bak
-Cargo.lock
-
 # IDE / OS
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
-.DS_Store
-Thumbs.db
+src-tauri/target/debug/

@@ -73,6 +73,7 @@ pub struct Tag {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(PartialEq, Eq, Copy)]
 pub enum EntryType {
     Login,
     SecureNote,
@@ -387,3 +388,6 @@ impl VaultData {
             .collect()
     }
 }
+
+
+
