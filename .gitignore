@@ -7,15 +7,12 @@ pnpm-debug.log*
 package-lock.json
 pnpm-lock.yaml
 
-# Vite
-dist/
-dist-ssr/
-*.local
-
 # IDE / OS
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
+
+# Tauri Debug Files
 src-tauri/target/debug/
