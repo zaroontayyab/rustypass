@@ -38,3 +38,4 @@ installer-test.nsi
 installer-test.exe
 installer-test2.exe
 installer-test2.nsi
+src-tauri/installer.nsh
