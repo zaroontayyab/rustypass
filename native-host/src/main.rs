@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-use std::os::windows::io::AsRawHandle;
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 struct NativeReq { version: u32, id: String, #[serde(rename="type")] msg_type: String, payload: serde_json::Value }
 
 #[derive(Serialize)]

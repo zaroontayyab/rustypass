@@ -611,6 +611,17 @@ function renderSettings(area: HTMLElement) {
                 </div>
             </div>
             <div class="settings-card">
+                <h3>Vault Backup</h3>
+                <div class="setting-row">
+                    <label>Export / Import entire vault</label>
+                    <div style="display:flex;gap:8px">
+                        <button id="exportVaultBtn" class="btn btn-sm">${icon('download') || ''} Export</button>
+                        <button id="importVaultBtn" class="btn btn-sm">${icon('plus') || ''} Import</button>
+                        <input type="file" id="importFile" accept=".rustypass" style="display:none" />
+                    </div>
+                </div>
+            </div>
+            <div class="settings-card">
                 <h3>About</h3>
                 <div class="about-info">
                     <div><strong>RustyPass</strong> v0.1.0</div>
@@ -620,6 +631,36 @@ function renderSettings(area: HTMLElement) {
             </div>
         </div>
     `;
+    $('#exportVaultBtn')?.addEventListener('click', async () => {
+        try {
+            const b64 = await invoke<string>('export_vault');
+            await navigator.clipboard.writeText(b64);
+            toast('Vault exported to clipboard (base64)', 'success');
+        } catch (e) { toast(String(e), 'error'); }
+    });
+    $('#importVaultBtn')?.addEventListener('click', () => {
+        $('#importFile')?.click();
+    });
+    $('#importFile')?.addEventListener('change', async (e) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+            const buf = await file.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let b64 = '';
+            const chunk = 0x2000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                b64 += String.fromCharCode(...bytes.slice(i, i + chunk));
+            }
+            const data = btoa(b64);
+            const name = file.name.replace(/\.rustypass$/, '');
+            await invoke('import_vault', { name, data });
+            toast('Vault imported', 'success');
+            renderContent();
+        } catch (err) { toast(String(err), 'error'); }
+        input.value = '';
+    });
 }
 
 function showNewEntryDialog() {
@@ -687,6 +728,20 @@ function showNewEntryDialog() {
     };
     renderFields();
     (document.getElementById('entryType') as HTMLSelectElement).addEventListener('change', renderFields);
+    const attachGen = () => {
+        const btn = document.getElementById('genPwBtn');
+        if (btn) {
+            btn.addEventListener('click', async () => {
+                try {
+                    const res = await invoke<GeneratePasswordResponse>('generate_password', { req: { length: 16, uppercase: true, lowercase: true, numbers: true, symbols: true, exclude_ambiguous: false, exclude_similar: false, custom_chars: null, passphrase: false, word_count: null, separator: null } });
+                    const input = document.getElementById('fPassword') as HTMLInputElement;
+                    if (input) input.value = res.password;
+                } catch (e) { toast(String(e), 'error'); }
+            });
+        }
+    };
+    attachGen();
+    (document.getElementById('entryType') as HTMLSelectElement).addEventListener('change', () => { renderFields(); attachGen(); });
     $('#closeEntry').addEventListener('click', () => overlay.remove());
     $('#cancelEntry').addEventListener('click', () => overlay.remove());
     $('#saveEntry').addEventListener('click', async () => {
@@ -726,7 +781,47 @@ async function init() {
         await loadEntries();
     }
     renderShell();
-    renderContent();
+    if (unlocked) {
+        renderContent();
+    } else {
+        const vaults = await invoke<VaultListItem[]>('list_vaults');
+        showUnlockModal(vaults[0]?.name ?? '');
+    }
+}
+
+async function showUnlockModal(defaultName: string) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+        <div class="modal">
+            <h2>Unlock Vault</h2>
+            <div class="form-group"><label>Vault Name</label><input type="text" id="umName" class="form-input" value="${defaultName}" placeholder="My Vault" /></div>
+            <div class="form-group"><label>Master Password</label><input type="password" id="umPw" class="form-input" placeholder="Enter master password" /></div>
+            <div class="modal-actions">
+                <button class="btn" id="umCancel">Cancel</button>
+                <button class="btn btn-primary" id="umUnlock">Unlock</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    const name = () => (document.getElementById('umName') as HTMLInputElement).value;
+    const pw = () => (document.getElementById('umPw') as HTMLInputElement).value;
+    const doUnlock = async () => {
+        try {
+            await invoke('unlock_vault_cmd', { req: { name: name(), password: pw() } });
+            isUnlocked = true;
+            currentVault = await invoke<VaultMeta | null>('get_vault_info');
+            overlay.remove();
+            currentPage = 'all';
+            $$('.nav-item').forEach(b => b.classList.remove('active'));
+            $('[data-page="all"]')?.classList.add('active');
+            $('#pageTitle').textContent = 'All Items';
+            await loadEntries();
+            renderContent();
+        } catch (e) { toast(String(e), 'error'); }
+    };
+    $('#umCancel')?.addEventListener('click', () => overlay.remove());
+    $('#umUnlock')?.addEventListener('click', doUnlock);
 }
 
 init();

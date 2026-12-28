@@ -374,6 +374,33 @@ pub fn update_settings(
         meta.settings.accent_color = v;
     }
     meta.updated_at = chrono::Utc::now();
+    let path_clone = s.vault_path.clone();
+    let data_clone = s.data.clone();
+    let dek_clone = s.dek;
+    drop(s);
+    if let (Some(path), Some(data), Some(dek)) = (path_clone, data_clone, dek_clone) {
+        let _ = crate::vault::save_vault(&path, &data, &dek);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_vault(state: State<'_, VaultState>) -> Result<String, String> {
+    let s = state.lock().map_err(|e| e.to_string())?;
+    let path = s.vault_path.clone().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    use base64::{Engine as _, engine::general_purpose};
+    Ok(general_purpose::STANDARD.encode(&bytes))
+}
+
+#[tauri::command]
+pub fn import_vault(name: String, data: String) -> Result<(), String> {
+    if name.is_empty() { return Err("name required".into()); }
+    let path = crate::vault::vault_path(&name);
+    if path.exists() { return Err("vault already exists".into()); }
+    use base64::{Engine as _, engine::general_purpose};
+    let bytes = general_purpose::STANDARD.decode(&data).map_err(|e| e.to_string())?;
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(())
 }
 

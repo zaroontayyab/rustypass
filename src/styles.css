@@ -312,7 +312,8 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
 .modal-large { width: 520px; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 .modal-header h2 { font-size: 20px; font-weight: 700; }
-.modal-close { transform: rotate(45deg); }
+.modal-close { transform: rotate(45deg); background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 6px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s ease; }
+.modal-close:hover { border-color: var(--accent); color: var(--accent); }
 .modal h2 { margin-bottom: 20px; font-size: 20px; font-weight: 700; }
 
 .form-group { margin-bottom: 16px; }

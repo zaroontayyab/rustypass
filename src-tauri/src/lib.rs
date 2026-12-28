@@ -43,6 +43,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             commands::list_vaults,
             commands::create_vault_cmd,
@@ -52,6 +53,8 @@ pub fn run() {
             commands::get_vault_info,
             commands::get_settings,
             commands::update_settings,
+            commands::export_vault,
+            commands::import_vault,
             commands::list_entries,
             commands::get_entry,
             commands::create_entry,
@@ -294,6 +297,45 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
                     }
                 } else {
                     serde_json::json!({"id": id, "success": false, "error": "no data"})
+                }
+            }
+        }
+        "EXPORT_VAULT" => {
+            if !st.is_unlocked { serde_json::json!({"id": id, "success": false, "error": "vault locked"}) }
+            else {
+                let path = st.vault_path.clone();
+                match path {
+                    Some(p) => match std::fs::read(&p) {
+                        Ok(bytes) => {
+                            use base64::{Engine as _, engine::general_purpose};
+                            let b64 = general_purpose::STANDARD.encode(&bytes);
+                            serde_json::json!({"id": id, "success": true, "data": {"data": b64, "name": st.meta.as_ref().map(|m| m.name.clone()).unwrap_or_default()}})
+                        }
+                        Err(e) => serde_json::json!({"id": id, "success": false, "error": e.to_string()}),
+                    },
+                    None => serde_json::json!({"id": id, "success": false, "error": "no vault"}),
+                }
+            }
+        }
+        "IMPORT_VAULT" => {
+            let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let data = payload.get("data").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if name.is_empty() { serde_json::json!({"id": id, "success": false, "error": "name required"}) }
+            else {
+                use base64::{Engine as _, engine::general_purpose};
+                match general_purpose::STANDARD.decode(&data) {
+                    Ok(bytes) => {
+                        let path = crate::vault::vault_path(&name);
+                        if path.exists() { serde_json::json!({"id": id, "success": false, "error": "vault already exists"}) }
+                        else {
+                            match std::fs::write(&path, &bytes) {
+                                Ok(()) => serde_json::json!({"id": id, "success": true, "data": {"name": name}}),
+                                Err(e) => serde_json::json!({"id": id, "success": false, "error": e.to_string()}),
+                            }
+                        }
+                    }
+                    Err(e) => serde_json::json!({"id": id, "success": false, "error": e.to_string()}),
                 }
             }
         }
