@@ -9,6 +9,7 @@ mod vault;
 use std::sync::{Arc, Mutex};
 
 use commands::{AppState, VaultState};
+use crate::vault::{delete_vault, unlock_vault, vault_path};
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -75,6 +76,32 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+fn read_exact(h: isize, buf: &mut [u8]) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let mut total = 0u32;
+    while total < buf.len() as u32 {
+        let mut read = 0u32;
+        let ok = unsafe { ReadFile(h, buf.as_mut_ptr().add(total as usize), (buf.len() - total as usize) as u32, &mut read, std::ptr::null_mut()) };
+        if ok == 0 { return false; }
+        if read == 0 { return false; }
+        total += read;
+    }
+    true
+}
+
+fn write_all(h: isize, buf: &[u8]) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let mut total = 0u32;
+    while total < buf.len() as u32 {
+        let mut written = 0u32;
+        let ok = unsafe { WriteFile(h, buf.as_ptr().add(total as usize), (buf.len() - total as usize) as u32, &mut written, std::ptr::null_mut()) };
+        if ok == 0 { return false; }
+        if written == 0 { return false; }
+        total += written;
+    }
+    true
+}
+
 fn ipc_server(state: Arc<Mutex<AppState>>) {
     use windows_sys::Win32::Foundation::*;
     use windows_sys::Win32::Storage::FileSystem::*;
@@ -86,7 +113,7 @@ fn ipc_server(state: Arc<Mutex<AppState>>) {
                 name.as_mut_ptr(),
                 PIPE_ACCESS_DUPLEX,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-                1,
+                2,
                 65536,
                 65536,
                 0,
@@ -101,20 +128,17 @@ fn ipc_server(state: Arc<Mutex<AppState>>) {
         }
         // handle one client
         let mut len_buf = [0u8;4];
-        let mut read = 0u32;
-        unsafe { ReadFile(h, len_buf.as_mut_ptr(), 4, &mut read, std::ptr::null_mut()) };
-        if read == 4 {
-            let len = u32::from_le_bytes(len_buf) as usize;
-            if len > 0 && len < (1<<20) {
-                let mut buf = vec![0u8; len];
-                unsafe { ReadFile(h, buf.as_mut_ptr(), len as u32, &mut read, std::ptr::null_mut()) };
-                let resp = handle_request(&state, &buf);
-                let out = serde_json::to_vec(&resp).unwrap_or_default();
-                let l = (out.len() as u32).to_le_bytes();
-                unsafe { WriteFile(h, l.as_ptr(), 4, std::ptr::null_mut(), std::ptr::null_mut()) };
-                unsafe { WriteFile(h, out.as_ptr(), out.len() as u32, std::ptr::null_mut(), std::ptr::null_mut()) };
-            }
-        }
+        if !read_exact(h, &mut len_buf) { unsafe { DisconnectNamedPipe(h); CloseHandle(h) }; continue; }
+        let len = u32::from_le_bytes(len_buf) as usize;
+        if len == 0 || len > (1<<20) { unsafe { DisconnectNamedPipe(h); CloseHandle(h) }; continue; }
+        let mut buf = vec![0u8; len];
+        if !read_exact(h, &mut buf) { unsafe { DisconnectNamedPipe(h); CloseHandle(h) }; continue; }
+        let resp = handle_request(&state, &buf);
+        let out = serde_json::to_vec(&resp).unwrap_or_default();
+        let l = (out.len() as u32).to_le_bytes();
+        if !write_all(h, &l) || !write_all(h, &out) { unsafe { DisconnectNamedPipe(h); CloseHandle(h) }; continue; }
+        unsafe { FlushFileBuffers(h) };
+        std::thread::sleep(std::time::Duration::from_millis(5));
         unsafe { DisconnectNamedPipe(h); CloseHandle(h) };
     }
 }
@@ -123,10 +147,54 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
     let req: serde_json::Value = serde_json::from_slice(raw).unwrap_or(serde_json::json!({}));
     let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let mtype = req.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    let st = state.lock().unwrap();
+    let mut st = state.lock().unwrap();
     let resp = match mtype {
         "PING" => serde_json::json!({"id": id, "success": true, "data": {"pong": true}}),
         "GET_STATUS" => serde_json::json!({"id": id, "success": true, "data": {"unlocked": st.is_unlocked, "entry_count": st.data.as_ref().map(|d| d.entries.len()).unwrap_or(0)}}),
+        "UNLOCK_VAULT" => {
+            let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let pass = payload.get("password").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let path = vault_path(&name);
+            match unlock_vault(&path, &pass) {
+                Ok((meta, data, dek)) => {
+                    st.vault_path = Some(path);
+                    st.meta = Some(meta);
+                    st.data = Some(data);
+                    st.is_unlocked = true;
+                    st.dek = Some(dek);
+                    serde_json::json!({"id": id, "success": true})
+                }
+                Err(e) => serde_json::json!({"id": id, "success": false, "error": e.to_string()}),
+            }
+        }
+        "LOCK_VAULT" => { st.is_unlocked = false; st.data = None; st.dek = None; st.meta = None; st.vault_path = None; serde_json::json!({"id": id, "success": true}) }
+        "GET_SETTINGS" => serde_json::json!({"id": id, "success": true, "data": {"settings": st.meta.as_ref().map(|m| m.settings.clone())}}),
+        "UPDATE_SETTINGS" => {
+            if let Some(meta) = st.meta.as_mut() {
+                let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                if let Some(s) = payload.get("settings") {
+                    if let Ok(settings) = serde_json::from_value::<crate::models::VaultSettings>(s.clone()) {
+                        meta.settings = settings;
+                    }
+                }
+            }
+            serde_json::json!({"id": id, "success": true})
+        }
+        "LIST_FOLDERS" => serde_json::json!({"id": id, "success": true, "data": {"folders": st.data.as_ref().map(|d| d.folders.clone()).unwrap_or_default()}}),
+        "LIST_TAGS" => serde_json::json!({"id": id, "success": true, "data": {"tags": st.data.as_ref().map(|d| d.tags.clone()).unwrap_or_default()}}),
+        "DELETE_VAULT" => {
+            let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let current = st.vault_path.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("").to_string();
+            match delete_vault(&name) {
+                Ok(()) => {
+                    if current == name { st.is_unlocked = false; st.data = None; st.dek = None; st.meta = None; st.vault_path = None; }
+                    serde_json::json!({"id": id, "success": true})
+                }
+                Err(e) => serde_json::json!({"id": id, "success": false, "error": e.to_string()}),
+            }
+        }
         "LIST_ENTRIES" => {
             let mut items = vec![];
             if st.is_unlocked {
@@ -149,7 +217,7 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
                             let title = e.title.to_lowercase();
                             let url = e.url.clone().unwrap_or_default().to_lowercase();
                             if q.is_empty() || title.contains(&q) || url.contains(&q) || url.contains(&origin.to_lowercase()) {
-                        items.push(serde_json::json!({"id": e.id, "title": e.title, "username": e.username, "password": e.password, "url": e.url, "notes": e.notes}));
+                        items.push(serde_json::json!({"id": e.id, "title": e.title, "username": e.username, "password": e.password.as_ref().map(|s| s.0.clone()), "url": e.url, "notes": e.notes}));
                             }
                         }
                     }
