@@ -231,8 +231,69 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
             else {
                 let found = st.data.as_ref().and_then(|d| d.entries.iter().find(|e| e.id == eid));
                 match found {
-                    Some(e) => serde_json::json!({"id": id, "success": true, "data": {"id": e.id, "title": e.title, "username": e.username, "password": e.password, "url": e.url}}),
+                    Some(e) => serde_json::json!({"id": id, "success": true, "data": {"id": e.id, "title": e.title, "username": e.username, "password": e.password.as_ref().map(|s| s.0.clone()), "url": e.url}}),
                     None => serde_json::json!({"id": id, "success": false, "error": "not found"}),
+                }
+            }
+        }
+        "UPDATE_PASSWORD" => {
+            let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let new_pw = payload.get("password").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !st.is_unlocked { serde_json::json!({"id": id, "success": false, "error": "vault locked"}) }
+            else {
+                if let Some(data) = st.data.as_mut() {
+                    if let Some(entry) = data.get_entry_mut(&eid) {
+                        entry.password = Some(crate::models::SecretString(new_pw));
+                        entry.updated_at = chrono::Utc::now();
+                        if let Some(m) = st.meta.as_mut() { m.updated_at = chrono::Utc::now(); }
+                        let path_clone = st.vault_path.clone();
+                        // save
+                        if let Some(path) = path_clone {
+                            if let Some(data) = st.data.as_ref() {
+                                if let Some(dek) = st.dek.as_ref() {
+                                    let _ = crate::vault::save_vault(&path, data, dek);
+                                }
+                            }
+                        }
+                        serde_json::json!({"id": id, "success": true})
+                    } else {
+                        serde_json::json!({"id": id, "success": false, "error": "not found"})
+                    }
+                } else {
+                    serde_json::json!({"id": id, "success": false, "error": "no data"})
+                }
+            }
+        }
+        "UPDATE_ENTRY" => {
+            let payload = req.get("payload").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !st.is_unlocked { serde_json::json!({"id": id, "success": false, "error": "vault locked"}) }
+            else {
+                if let Some(data) = st.data.as_mut() {
+                    if let Some(entry) = data.get_entry_mut(&eid) {
+                        if let Some(v) = payload.get("title").and_then(|x| x.as_str()) { entry.title = v.to_string(); }
+                        if let Some(v) = payload.get("username").and_then(|x| x.as_str()) { entry.username = Some(v.to_string()); }
+                        if let Some(v) = payload.get("password").and_then(|x| x.as_str()) { entry.password = Some(crate::models::SecretString(v.to_string())); }
+                        if let Some(v) = payload.get("url").and_then(|x| x.as_str()) { entry.url = Some(v.to_string()); }
+                        if let Some(v) = payload.get("email").and_then(|x| x.as_str()) { entry.email = Some(v.to_string()); }
+                        if let Some(v) = payload.get("notes").and_then(|x| x.as_str()) { entry.notes = Some(v.to_string()); }
+                        entry.updated_at = chrono::Utc::now();
+                        if let Some(m) = st.meta.as_mut() { m.updated_at = chrono::Utc::now(); }
+                        let path_clone = st.vault_path.clone();
+                        if let Some(path) = path_clone {
+                            if let Some(data) = st.data.as_ref() {
+                                if let Some(dek) = st.dek.as_ref() {
+                                    let _ = crate::vault::save_vault(&path, data, dek);
+                                }
+                            }
+                        }
+                        serde_json::json!({"id": id, "success": true})
+                    } else {
+                        serde_json::json!({"id": id, "success": false, "error": "not found"})
+                    }
+                } else {
+                    serde_json::json!({"id": id, "success": false, "error": "no data"})
                 }
             }
         }

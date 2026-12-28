@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Check connection status
   try {
-    chrome.runtime.sendNativeMessage('com.rustypass.host', { command: 'ping' }, (response) => {
+    chrome.runtime.sendNativeMessage('com.rustypass.native', { command: 'ping' }, (response) => {
       if (chrome.runtime.lastError) {
         status.textContent = 'Not connected to RustyPass desktop app';
         return;

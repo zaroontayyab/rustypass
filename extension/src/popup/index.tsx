@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { sendRequest, newId } from "../lib/nativeMessaging";
 
@@ -103,6 +103,8 @@ function Popup() {
   const [unlockPassword, setUnlockPassword] = useState("");
   const [settings, setSettings] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [editPwValue, setEditPwValue] = useState("");
   const [pinLock, setPinLock] = useState(false);
   const [autofill, setAutofill] = useState(false);
   const [autoLockMinutes, setAutoLockMinutes] = useState<number | null>(null);
@@ -110,6 +112,7 @@ function Popup() {
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewFade, setViewFade] = useState("in");
+  const manualNavRef = useRef(false);
 
   const themeColors = settings
     ? getThemeColors(settings.theme || "dark", settings.accent_color || "#E87932")
@@ -124,13 +127,13 @@ function Popup() {
     try {
       const res: any = await callNative("GET_STATUS");
       setStatus(res);
-      const isUnlocked = res?.success && res.data?.unlocked;
-      // Don't clobber user's manual navigation to settings / entry detail
-      if (view === "settings" || view === "entry") {
+      // Never auto-navigate away unless we're on the unlock screen
+      if (manualNavRef.current || view !== "unlock") {
         setLoading(false);
         setFetching(false);
         return;
       }
+      const isUnlocked = res?.success && res.data?.unlocked;
       if (isUnlocked) {
         await loadData();
         setView("entries");
@@ -139,7 +142,7 @@ function Popup() {
       }
     } catch (e: any) {
       setStatus({ success: false, error: String(e) });
-      if (view !== "settings" && view !== "entry") setView("unlock");
+      if (!manualNavRef.current && view === "unlock") setView("unlock");
     } finally {
       setLoading(false);
       setFetching(false);
@@ -197,6 +200,7 @@ function Popup() {
       setError(null);
       const res: any = await callNative("UNLOCK_VAULT", { name: unlockName, password: unlockPassword });
       if (res?.success) {
+        manualNavRef.current = false;
         setUnlockPassword("");
         await loadData();
         setView("entries");
@@ -212,6 +216,7 @@ function Popup() {
 
   const handleLock = async () => {
     try {
+      manualNavRef.current = false;
       await callNative("LOCK_VAULT");
       setStatus({ success: false });
       setEntries([]);
@@ -282,7 +287,20 @@ function Popup() {
     return (
       <div
         key={e.id}
-        onClick={() => { setSelectedEntry(e); setView("entry"); }}
+        onClick={async () => {
+          manualNavRef.current = true;
+          try {
+            const res: any = await callNative("GET_CREDENTIAL", { id: e.id });
+            if (res?.success && res.data) {
+              setSelectedEntry({ ...e, ...res.data, password: res.data.password ?? e.password });
+            } else {
+              setSelectedEntry(e);
+            }
+          } catch {
+            setSelectedEntry(e);
+          }
+          setView("entry");
+        }}
         style={{
           background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, marginBottom: 8,
           cursor: "pointer", display: "flex", alignItems: "center", gap: 10,
@@ -364,13 +382,30 @@ function Popup() {
               </div>
             )}
             {e.password !== undefined && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <div style={{ fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>Password</div>
-                <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 6, padding: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ color: C.text, fontFamily: "monospace" }}>{pwVisible ? (e.password || "") : "••••••••"}</span>
-                  <button onClick={() => setShowPassword(!showPassword)} style={{ background: "transparent", border: "none", color: C.accent, cursor: "pointer", fontSize: 12 }}>{showPassword ? "Hide" : "Show"}</button>
-                  <button onClick={() => copyToClipboard(e.password || "")} style={{ background: "transparent", border: "none", color: C.accent, cursor: "pointer", fontSize: 12 }}>{ICP("copy")}</button>
-                </div>
+                {editingPassword ? (
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input value={editPwValue} onChange={(e) => setEditPwValue(e.target.value)} style={{ flex: 1, background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, padding: "8px 10px", fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+                    <button onClick={async () => {
+                      try {
+                        const res: any = await callNative("UPDATE_PASSWORD", { id: e.id, password: editPwValue });
+                        if (res?.success) { setSelectedEntry({ ...e, password: editPwValue }); setEditingPassword(false); setError(null); }
+                        else { setError(res?.error || "Update failed"); }
+                      } catch (err: any) { setError(String(err)); }
+                    }} style={{ background: C.accent, border: "none", color: "#000", borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Save</button>
+                    <button onClick={() => setEditingPassword(false)} style={{ background: "transparent", border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>Cancel</button>
+                  </div>
+                ) : (
+                  <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 6, padding: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ color: C.text, fontFamily: "monospace" }}>{pwVisible ? (e.password || "") : "••••••••"}</span>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button onClick={() => setShowPassword(!showPassword)} style={{ background: "transparent", border: "none", color: C.accent, cursor: "pointer", fontSize: 12 }}>{showPassword ? "Hide" : "Show"}</button>
+                      <button onClick={() => { setEditPwValue(e.password || ""); setEditingPassword(true); }} style={{ background: "transparent", border: "none", color: C.accent, cursor: "pointer", fontSize: 12 }}>Edit</button>
+                      <button onClick={() => copyToClipboard(e.password || "")} style={{ background: "transparent", border: "none", color: C.accent, cursor: "pointer", fontSize: 12 }}>{ICP("copy")}</button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {e.url && (
@@ -447,7 +482,7 @@ function Popup() {
       {view === "unlock" && (
         <div style={{ flex: 1, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 6, background: C.accent, color: "#000", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>R</div>
+            <div style={{ width: 32, height: 32, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}><img src="/icons/icon48.png" alt="RustyPass" style={{ width: 32, height: 32 }} /></div>
             <span style={{ fontWeight: 700, fontSize: 18 }}>RustyPass</span>
           </div>
           <div style={{ color: C.muted, fontSize: 13 }}>{isDisconnected ? `Disconnected: ${status?.error || "Native host not found"}` : "Vault is locked"}</div>
@@ -498,7 +533,7 @@ function Popup() {
             }} />
           </div>
 
-          <div style={{ padding: "0 16", display: "flex", gap: 8, overflowX: "auto", marginBottom: 6, minHeight: 36 }}>
+          <div style={{ padding: "0 16", marginLeft: 8, display: "flex", gap: 8, overflowX: "auto", marginBottom: 6, minHeight: 36 }}>
             <button onClick={() => { setActiveTab("all"); setActiveCategory(null); }} style={{
               background: activeTab === "all" ? "#222" : "transparent", border: `1px solid ${activeTab === "all" ? C.accent : C.border}`, borderRadius: 20,
               color: activeTab === "all" ? C.accent : C.muted, padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
@@ -542,7 +577,7 @@ function Popup() {
       {view === "settings" && (
         <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 5, background: C.accent, color: "#000", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>S</div>
+            <div style={{ width: 28, height: 28, borderRadius: 5, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}><img src="/icons/icon48.png" alt="RustyPass" style={{ width: 28, height: 28 }} /></div>
             <span style={{ fontWeight: 700, fontSize: 16 }}>Settings</span>
           </div>
 
@@ -601,10 +636,12 @@ function Popup() {
           background: "transparent", border: "none", color: view === "entries" ? C.accent : C.muted,
           fontSize: 20, cursor: "pointer", padding: 8,
         }} title="Entries">{ICP("entries")}</button>
-        <button onClick={() => { setSelectedEntry(null); setView("settings"); }} style={{
-          background: "transparent", border: "none", color: view === "settings" ? C.accent : C.muted,
-          fontSize: 20, cursor: "pointer", padding: 8,
-        }} title="Settings">{ICP("settings")}</button>
+        {unlocked && (
+          <button onClick={() => { manualNavRef.current = true; setSelectedEntry(null); setView("settings"); }} style={{
+            background: "transparent", border: "none", color: view === "settings" ? C.accent : C.muted,
+            fontSize: 20, cursor: "pointer", padding: 8,
+          }} title="Settings">{ICP("settings")}</button>
+        )}
       </div>
 
     </div>
