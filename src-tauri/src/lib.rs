@@ -127,6 +127,17 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
     let resp = match mtype {
         "PING" => serde_json::json!({"id": id, "success": true, "data": {"pong": true}}),
         "GET_STATUS" => serde_json::json!({"id": id, "success": true, "data": {"unlocked": st.is_unlocked, "entry_count": st.data.as_ref().map(|d| d.entries.len()).unwrap_or(0)}}),
+        "LIST_ENTRIES" => {
+            let mut items = vec![];
+            if st.is_unlocked {
+                if let Some(data) = &st.data {
+                    for e in &data.entries {
+                        items.push(serde_json::json!({"id": e.id, "title": e.title, "username": e.username, "url": e.url}));
+                    }
+                }
+            }
+            serde_json::json!({"id": id, "success": true, "data": {"items": items}})
+        },
         "SEARCH_CREDENTIALS" => {
             let q = req.get("payload").and_then(|p| p.get("query")).and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
             let origin = req.get("payload").and_then(|p| p.get("origin")).and_then(|v| v.as_str()).unwrap_or("");
@@ -138,7 +149,7 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
                             let title = e.title.to_lowercase();
                             let url = e.url.clone().unwrap_or_default().to_lowercase();
                             if q.is_empty() || title.contains(&q) || url.contains(&q) || url.contains(&origin.to_lowercase()) {
-                                items.push(serde_json::json!({"id": e.id, "title": e.title, "username": e.username, "url": e.url}));
+                        items.push(serde_json::json!({"id": e.id, "title": e.title, "username": e.username, "password": e.password, "url": e.url, "notes": e.notes}));
                             }
                         }
                     }
