@@ -10,10 +10,29 @@ use std::path::{Path, PathBuf};
 use zeroize::Zeroize;
 
 pub fn vault_dir() -> PathBuf {
-    dirs::data_dir()
+    let local = dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("RustyPass")
-        .join("vaults")
+        .join("vaults");
+    let legacy = dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("RustyPass")
+        .join("vaults");
+
+    // Migrate vaults from the previous roaming location on first run.
+    if !local.exists() && legacy.exists() {
+        let _ = fs::create_dir_all(&local);
+        if let Ok(entries) = fs::read_dir(&legacy) {
+            for entry in entries.flatten() {
+                let to = local.join(entry.file_name());
+                if !to.exists() {
+                    let _ = fs::copy(entry.path(), &to);
+                }
+            }
+        }
+    }
+
+    local
 }
 
 pub fn vault_path(name: &str) -> PathBuf {
@@ -69,7 +88,6 @@ pub fn create_vault(name: &str, password: &str) -> Result<(PathBuf, [u8; 32])> {
     let dek = generate_dek();
     let encrypted_kek = encrypt_dek(&dek, &kek.bytes)?;
 
-    let meta = VaultMeta::new(name.to_string());
     let data = VaultData::new();
     let plain = serde_json::to_vec(&data).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
     let encrypted_data = encrypt_with_dek(&plain, &dek)?;
@@ -89,9 +107,8 @@ pub fn create_vault(name: &str, password: &str) -> Result<(PathBuf, [u8; 32])> {
 
     // Zeroize sensitive key material
     kek.zeroize();
-    let mut dek_copy = dek;
 
-    Ok((path, dek_copy))
+    Ok((path, dek))
 }
 
 pub fn unlock_vault(path: &Path, password: &str) -> Result<(VaultMeta, VaultData, [u8; 32])> {

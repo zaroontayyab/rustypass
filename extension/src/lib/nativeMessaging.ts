@@ -3,16 +3,27 @@ export interface NativeRequest { version: number; id: string; type: string; payl
 export interface NativeResponse { id: string; success: boolean; data?: any; error?: string; }
 
 let port: any = null;
-export function connectNative(): any {
-  if (!port) {
-    port = (globalThis as any).browser.runtime.connectNative(HOST_NAME);
+
+function connectNative(): any {
+  if (port) {
+    return port;
   }
+  port = (globalThis as any).browser.runtime.connectNative(HOST_NAME);
+  port.onDisconnect.addListener(() => {
+    port = null;
+  });
   return port;
 }
 
 export function sendRequest(req: NativeRequest): Promise<NativeResponse> {
   return new Promise((resolve, reject) => {
-    const p = connectNative();
+    let p: any;
+    try {
+      p = connectNative();
+    } catch (e) {
+      reject(new Error("Failed to connect to native host: " + (e as Error).message));
+      return;
+    }
     const listener = (msg: NativeResponse) => {
       if (msg.id === req.id) {
         p.onMessage.removeListener(listener);
@@ -20,8 +31,19 @@ export function sendRequest(req: NativeRequest): Promise<NativeResponse> {
       }
     };
     p.onMessage.addListener(listener);
-    p.postMessage(req);
-    setTimeout(() => { p.onMessage.removeListener(listener); reject(new Error("timeout")); }, 10000);
+    try {
+      p.postMessage(req);
+    } catch (e) {
+      p.onMessage.removeListener(listener);
+      port = null;
+      reject(new Error("Failed to post message to native host: " + (e as Error).message));
+      return;
+    }
+    setTimeout(() => {
+      p.onMessage.removeListener(listener);
+      port = null;
+      reject(new Error("timeout"));
+    }, 10000);
   });
 }
 

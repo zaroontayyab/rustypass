@@ -38,6 +38,13 @@
       "icons/256x256.png",
       "icons/512x512.png",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": [
+      "../native-host/target/release/rustypass-native-host.exe"
+    ],
+    "externalBin": [],
+    "copyright": "Copyright © 2026 RustyPass",
+    "shortDescription": "Offline-first password manager",
+    "longDescription": "RustyPass is a local, offline-first password manager with Argon2id + XChaCha20-Poly1305 encryption, Firefox extension integration, and native messaging support."
   }
 }

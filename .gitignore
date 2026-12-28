@@ -1,11 +1,25 @@
+
 # Node.js
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-package-lock.json
-pnpm-lock.yaml
+
+# Lockfiles
+# Keep package-lock.json and pnpm-lock.yaml tracked
+
+# Vite
+dist/
+dist-ssr/
+*.local
+
+# Rust / Cargo
+**/target/
+**/*.pdb
+
+# Tauri Debug Files
+# Covered by **/target/
 
 # IDE / OS
 .idea/
@@ -13,6 +27,13 @@ pnpm-lock.yaml
 *.swp
 *.swo
 *~
+.DS_Store
+Thumbs.db
 
-# Tauri Debug Files
-src-tauri/target/debug/
+# Environment
+.env
+.env.*
+!.env.example
+
+# Build outputs
+release/

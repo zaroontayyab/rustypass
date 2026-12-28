@@ -1,8 +1,7 @@
 // RustyPass extension background service worker
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'getMatchingCredentials') {
-    // Native messaging to desktop app
-    chrome.runtime.sendNativeMessage('com.rustypass.host', {
+    chrome.runtime.sendNativeMessage('com.rustypass.native', {
       command: 'get_credentials',
       origin: request.origin
     }, (response) => {
@@ -11,7 +10,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
   if (request.action === 'generatePassword') {
-    chrome.runtime.sendNativeMessage('com.rustypass.host', {
+    chrome.runtime.sendNativeMessage('com.rustypass.native', {
       command: 'generate_password',
       length: request.length || 16
     }, (response) => {

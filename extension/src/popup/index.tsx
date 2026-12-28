@@ -6,11 +6,18 @@ function Popup() {
   useEffect(() => {
     (globalThis as any).browser.runtime.sendMessage({ type: "GET_STATUS" }).then(setStatus);
   }, []);
+  const isDisconnected = status && !status.success;
+  const errorDetail = isDisconnected ? (status.error || "Native messaging host not found or not registered") : "";
   return (
     <div style={{ width: 320, padding: 16, background: "#0a0a0a", color: "#f5f5f5", fontFamily: "sans-serif" }}>
       <h2 style={{ color: "#facc15", margin: "0 0 8px" }}>RustyPass</h2>
       <div>Status: {status?.success ? (status.data?.unlocked ? "Unlocked" : "Locked") : "Disconnected"}</div>
       <div>Entries: {status?.data?.entry_count ?? 0}</div>
+      {isDisconnected && (
+        <div style={{ marginTop: 8, color: "#f87171", fontSize: 12 }}>
+          {errorDetail}
+        </div>
+      )}
     </div>
   );
 }

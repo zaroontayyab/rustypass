@@ -6,7 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "build:tauri": "npm run build && npx tauri build",
+    "build:tauri:msi": "npm run build && npx tauri build --targets msi",
+    "build:tauri:nsis": "npm run build && npx tauri build --targets msi && makensis installer.nsi",
+    "build:nsis:custom": "npm run build && cargo tauri build --targets msi && makensis installer.nsi",
+    "build:native-host": "cd native-host && cargo build --release",
+    "build:extension": "cd extension && npm run build",
+    "build:all": "npm run build && npm run build:native-host && npm run build:extension && cargo tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"

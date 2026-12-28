@@ -3,24 +3,45 @@ mod commands;
 mod crypto;
 mod error;
 mod models;
+mod native_host;
 mod vault;
 
 use std::sync::{Arc, Mutex};
 
-use commands::AppState;
-
-static GLOBAL_STATE: std::sync::OnceLock<Arc<Mutex<AppState>>> = std::sync::OnceLock::new();
+use commands::{AppState, VaultState};
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let state = Arc::new(Mutex::new(AppState::default()));
-    let _ = GLOBAL_STATE.set(state.clone());
-    // spawn named pipe IPC server
-    let st = state.clone();
-    std::thread::spawn(move || ipc_server(st));
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--register-native-host") {
+        native_host::ensure_registered(None);
+        return;
+    }
+    if args.iter().any(|a| a == "--unregister-native-host") {
+        native_host::unregister_native_host();
+        return;
+    }
+
+    let state: VaultState = Arc::new(Mutex::new(AppState::default()));
+
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .manage(state)
+        .setup(|app| {
+            // Share the same vault state as the Tauri commands so native
+            // messaging sees the currently unlocked vault.
+            let shared: VaultState = (*app.state::<VaultState>()).clone();
+            let st = shared.clone();
+            std::thread::spawn(move || ipc_server(st));
+
+            let resource_path = app
+                .path()
+                .resolve("rustypass-native-host.exe", tauri::path::BaseDirectory::Resource)
+                .ok();
+            native_host::ensure_registered(resource_path.as_deref());
+            Ok(())
+        })
+        .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             commands::list_vaults,
             commands::create_vault_cmd,
@@ -58,7 +79,6 @@ fn ipc_server(state: Arc<Mutex<AppState>>) {
     use windows_sys::Win32::Foundation::*;
     use windows_sys::Win32::Storage::FileSystem::*;
     use windows_sys::Win32::System::Pipes::*;
-    use windows_sys::Win32::System::IO::*;
     loop {
         let mut name: Vec<u16> = "\\\\.\\pipe\\rustypass_ipc".encode_utf16().chain(std::iter::once(0)).collect();
         let h = unsafe {
@@ -103,7 +123,7 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
     let req: serde_json::Value = serde_json::from_slice(raw).unwrap_or(serde_json::json!({}));
     let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let mtype = req.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    let mut st = state.lock().unwrap();
+    let st = state.lock().unwrap();
     let resp = match mtype {
         "PING" => serde_json::json!({"id": id, "success": true, "data": {"pong": true}}),
         "GET_STATUS" => serde_json::json!({"id": id, "success": true, "data": {"unlocked": st.is_unlocked, "entry_count": st.data.as_ref().map(|d| d.entries.len()).unwrap_or(0)}}),
