@@ -4,7 +4,25 @@ import { createRoot } from "react-dom/client";
 function Popup() {
   const [status, setStatus] = useState<any>(null);
   useEffect(() => {
-    (globalThis as any).browser.runtime.sendMessage({ type: "GET_STATUS" }).then(setStatus);
+    let alive = true;
+    const fetchStatus = () => {
+      (globalThis as any).browser.runtime.sendMessage({ type: "GET_STATUS" }).then((s: any) => {
+        if (alive) setStatus(s);
+      }).catch((e: any) => {
+        if (alive) setStatus({ success: false, error: String(e) });
+      });
+    };
+    fetchStatus();
+    const timer = setInterval(fetchStatus, 200);
+    const onFocus = () => fetchStatus();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, []);
   const isDisconnected = status && !status.success;
   const errorDetail = isDisconnected ? (status.error || "Native messaging host not found or not registered") : "";

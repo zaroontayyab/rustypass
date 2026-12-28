@@ -16,11 +16,12 @@ function connectNative(): any {
 }
 
 export function sendRequest(req: NativeRequest): Promise<NativeResponse> {
-  return new Promise((resolve, reject) => {
+  const attempt = (retries: number): Promise<NativeResponse> => new Promise((resolve, reject) => {
     let p: any;
     try {
       p = connectNative();
     } catch (e) {
+      if (retries > 0) { setTimeout(() => attempt(retries - 1).then(resolve).catch(reject), 100); return; }
       reject(new Error("Failed to connect to native host: " + (e as Error).message));
       return;
     }
@@ -36,15 +37,18 @@ export function sendRequest(req: NativeRequest): Promise<NativeResponse> {
     } catch (e) {
       p.onMessage.removeListener(listener);
       port = null;
+      if (retries > 0) { setTimeout(() => attempt(retries - 1).then(resolve).catch(reject), 100); return; }
       reject(new Error("Failed to post message to native host: " + (e as Error).message));
       return;
     }
     setTimeout(() => {
       p.onMessage.removeListener(listener);
       port = null;
+      if (retries > 0) { attempt(retries - 1).then(resolve).catch(reject); return; }
       reject(new Error("timeout"));
-    }, 10000);
+    }, 1000);
   });
+  return attempt(3);
 }
 
 export function newId() { return crypto.randomUUID(); }

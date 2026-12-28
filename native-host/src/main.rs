@@ -36,7 +36,12 @@ fn main() {
         use windows_sys::Win32::Foundation::*;
         let pipe_name = "\\\\.\\pipe\\rustypass_ipc";
         let mut name: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
-        let h = unsafe { CreateFileW(name.as_mut_ptr(), GENERIC_READ|GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, 0, 0) };
+        let mut h = INVALID_HANDLE_VALUE;
+        for _ in 0..20 {
+            h = unsafe { CreateFileW(name.as_mut_ptr(), GENERIC_READ|GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, 0, 0) };
+            if h != INVALID_HANDLE_VALUE { break; }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         if h == INVALID_HANDLE_VALUE {
             let resp = NativeResp { id, success: false, data: None, error: Some("desktop unavailable".into()) };
             write_message(&serde_json::to_vec(&resp).unwrap());
