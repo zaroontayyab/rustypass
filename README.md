@@ -130,12 +130,14 @@ Individual build commands:
 | `npm run build:tauri` | Tauri desktop app (NSIS + MSI) |
 | `npm run build:tauri:msi` | MSI installer only |
 | `npm run build:tauri:nsis` | NSIS installer only |
+| `npm run build:nsis:custom` | Custom NSIS installer (`installer.exe`) |
 | `npm run build:native-host` | Native messaging host (release) |
 | `npm run build:extension` | Firefox extension production build |
 
 ### Output Locations
 
 - NSIS installer: `src-tauri/target/release/bundle/nsis/`
+- Custom NSIS installer: `installer.exe`
 - MSI installer: `src-tauri/target/release/bundle/msi/`
 - Native host: `native-host/target/release/rustypass-native-host.exe`
 - Extension: `extension/dist/`
