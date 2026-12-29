@@ -392,10 +392,9 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
 }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .input-with-action { position: relative; display: flex; align-items: center; }
-.input-with-action .form-input { flex: 1; padding-right: 40px; }
+.input-with-action .form-input { flex: 1; padding-right: 72px; }
 .input-with-action .icon-btn {
   position: absolute;
-  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   background: transparent;
@@ -405,6 +404,8 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
   height: 28px;
   color: var(--text-muted);
 }
+.input-with-action .icon-btn:nth-of-type(1) { right: 36px; }
+.input-with-action .icon-btn:nth-of-type(2) { right: 4px; }
 .input-with-action .icon-btn:hover {
   background: transparent;
   border: none;

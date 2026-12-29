@@ -47,6 +47,7 @@ pub struct EncryptedVault {
     pub encrypted_kek: Vec<u8>,
     pub encrypted_data: Vec<u8>,
     pub checksum: String,
+    #[serde(default)]
     pub settings: VaultSettings,
 }
 

@@ -123,7 +123,7 @@ function showPasswordPrompt(title: string): Promise<string | null> {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
-        overlay.innerHTML = '<div class="modal"><h2>' + title + '</h2><div class="form-group"><label>Master Password</label><input type="password" id="promptPw" class="form-input" placeholder="Enter master password" /></div><div class="modal-actions"><button class="btn" id="promptCancel">Cancel</button><button class="btn btn-primary" id="promptOk">Unlock</button></div></div>';
+        overlay.innerHTML = '<div class="modal"><h2>' + title + '</h2><div class="form-group"><label>Master Password</label><div class="input-with-action"><input type="password" id="promptPw" class="form-input" placeholder="Enter master password" /><button class="icon-btn" title="Show/Hide" onclick="togglePwVisibility(\'promptPw\', this)">' + icon('eye') + '</button></div></div><div class="modal-actions"><button class="btn" id="promptCancel">Cancel</button><button class="btn btn-primary" id="promptOk">Unlock</button></div></div>';
         document.body.appendChild(overlay);
         const input = overlay.querySelector('#promptPw') as HTMLInputElement;
         input.focus();
@@ -314,8 +314,8 @@ function showCreateVaultDialog() {
         <div class="modal">
             <h2>Create Vault</h2>
             <div class="form-group"><label>Vault Name</label><input type="text" id="vaultName" class="form-input" placeholder="My Vault" /></div>
-            <div class="form-group"><label>Master Password</label><input type="password" id="vaultPw" class="form-input" placeholder="Strong master password" /></div>
-            <div class="form-group"><label>Confirm Password</label><input type="password" id="vaultPwConfirm" class="form-input" placeholder="Confirm password" /></div>
+            <div class="form-group"><label>Master Password</label><div class="input-with-action"><input type="password" id="vaultPw" class="form-input" placeholder="Strong master password" /><button class="icon-btn" title="Show/Hide" onclick="togglePwVisibility('vaultPw', this)">${icon('eye')}</button></div></div>
+            <div class="form-group"><label>Confirm Password</label><div class="input-with-action"><input type="password" id="vaultPwConfirm" class="form-input" placeholder="Confirm password" /><button class="icon-btn" title="Show/Hide" onclick="togglePwVisibility('vaultPwConfirm', this)">${icon('eye')}</button></div></div>
             <div class="modal-actions">
                 <button class="btn" id="cancelVault">Cancel</button>
                 <button class="btn btn-primary" id="createVault">Create</button>
