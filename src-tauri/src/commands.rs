@@ -894,6 +894,7 @@ pub fn delete_vault_cmd(name: String, state: State<'_, VaultState>) -> Result<()
         s.meta = None;
         s.data = None;
         s.is_unlocked = false;
+        s.dek = None;
     }
     Ok(())
 }
@@ -906,6 +907,7 @@ pub fn rename_vault_cmd(old_name: String, new_name: String, state: State<'_, Vau
         s.vault_path = Some(new_path.clone());
         if let Some(meta) = s.meta.as_mut() {
             meta.name = new_name.clone();
+            meta.id = new_name.clone();
         }
     }
     Ok(new_path.to_string_lossy().to_string())

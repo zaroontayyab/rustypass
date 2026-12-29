@@ -321,7 +321,7 @@ impl VaultMeta {
     pub fn new(name: String) -> Self {
         let now = Utc::now();
         Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: name.clone(),
             name,
             created_at: now,
             updated_at: now,
