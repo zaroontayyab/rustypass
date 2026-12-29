@@ -1,6 +1,6 @@
 [package]
 name = "rustypass"
-version = "0.1.0"
+version = "1.0.0"
 description = "RustyPass - offline password manager"
 authors = ["RustyPass"]
 license = "Apache-2.0"

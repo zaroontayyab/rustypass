@@ -712,7 +712,7 @@ async function renderSettings(area: HTMLElement) {
             <div class="settings-card">
                 <h3>About</h3>
              <div class="about-info">
-                      <div><strong>RustyPass</strong> v0.1.0</div>
+                      <div><strong>RustyPass</strong> v1.0.0</div>
                       <div>License: Apache 2.0</div>
                       <div>Offline-first password manager</div>
                   </div>

@@ -24,7 +24,7 @@ Windows 10 and Windows 11 (64-bit). WebView2 Runtime is required (installed auto
 
 ### Installation
 
-1. Download the latest `RustyPass-<version>_x64-setup.exe` (NSIS) or `RustyPass-<version>_x64_en-US.msi` (MSI) from the [GitHub Releases](https://github.com/rustypass/rustypass/releases) page.
+1. Download the latest `RustyPass-1.0.0_x64-setup.exe` (NSIS) or `RustyPass-<version>_x64_en-US.msi` (MSI) from the [GitHub Releases](https://github.com/rustypass/rustypass/releases) page.
 2. Run the installer and follow the prompts.
 3. The installer automatically:
    - Installs RustyPass to `C:\Program Files\RustyPass\`
