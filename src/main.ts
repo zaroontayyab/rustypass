@@ -862,7 +862,7 @@ async function showEditEntryDialog(entry: Entry) {
             <div class="modal-header"><h2>Edit Entry</h2><button class="modal-close" id="closeEntry">${icon('plus')}</button></div>
             <div class="form-group"><label>Title</label><input type="text" id="entryTitle" class="form-input" value="${entry.title}" /></div>
             <div class="form-group"><label>Username</label><input type="text" id="fUsername" class="form-input" value="${entry.username || ''}" /></div>
-            <div class="form-group"><label>Password</label><div class="input-with-action"><input type="password" id="fPassword" class="form-input" value="${entry.password || ''}" /><button class="icon-btn" id="toggleEditPwBtn" title="Show/Hide" onclick="togglePwVisibility('fPassword', this)">${icon('eye')}</button></div></div>
+            <div class="form-group"><label>Password</label><div class="input-with-action single-btn"><input type="password" id="fPassword" class="form-input" value="${entry.password || ''}" /><button class="icon-btn" id="toggleEditPwBtn" title="Show/Hide" onclick="togglePwVisibility('fPassword', this)">${icon('eye')}</button></div></div>
             <div class="form-group"><label>URL</label><input type="text" id="fUrl" class="form-input" value="${entry.url || ''}" /></div>
             <div class="form-group"><label>Email</label><input type="text" id="fEmail" class="form-input" value="${entry.email || ''}" /></div>
             <div class="form-group"><label>Notes</label><textarea id="fNotes" class="form-textarea">${entry.notes || ''}</textarea></div>
