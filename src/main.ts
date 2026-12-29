@@ -177,7 +177,6 @@ function renderShell() {
                     </div>
                 </nav>
                 <div class="sidebar-footer">
-                    ${isUnlocked ? '<button id="lockBtn" class="lock-btn">' + icon('lock') + '<span>Lock Vault</span></button>' : ''}
                 </div>
             </aside>
             <main class="main-content">
@@ -278,7 +277,9 @@ async function renderVaults(area: HTMLElement) {
                     <div class="vault-icon">${icon('vault')}</div>
                     <div class="vault-name">${v.name}</div>
                     <div class="vault-actions">
-                        <button class="btn btn-sm" data-unlock="${v.name}">Unlock</button>
+                        ${currentVault?.name === v.name
+                            ? '<button class="btn btn-sm" data-lock="' + v.name + '">Unlocked</button>'
+                            : '<button class="btn btn-sm" data-unlock="' + v.name + '">Locked</button>'}
                         <button class="btn btn-sm btn-danger" data-delete="${v.name}">Delete</button>
                     </div>
                 </div>
@@ -303,6 +304,17 @@ async function renderVaults(area: HTMLElement) {
                 $('#pageTitle').textContent = 'All Items';
                 await loadEntries();
                 renderContent();
+            } catch (e) { toast(String(e), 'error'); }
+        });
+    });
+    $$('[data-lock]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            try {
+                await invoke('lock_vault');
+                isUnlocked = false;
+                currentVault = null;
+                toast('Vault locked', 'success');
+                renderVaults($('#contentArea') as HTMLElement);
             } catch (e) { toast(String(e), 'error'); }
         });
     });
