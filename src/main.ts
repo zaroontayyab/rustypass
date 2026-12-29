@@ -703,6 +703,29 @@ async function renderSettings(area: HTMLElement) {
         } catch (err) { toast(String(err), 'error'); }
         input.value = '';
     });
+    // Change detection
+    const originalTheme = theme;
+    const originalAccent = accent;
+    const originalAutoLock = autoLock === null ? '' : String(autoLock);
+    const originalClip = String(clipTimeout);
+
+    const applyBtn = document.getElementById('applySettingsBtn') as HTMLButtonElement;
+    applyBtn.disabled = true;
+
+    const checkChanges = () => {
+        const curTheme = (document.getElementById('themeSelect') as HTMLSelectElement).value;
+        const curAccent = (document.getElementById('accentColor') as HTMLSelectElement).value;
+        const curAutoLock = (document.getElementById('autoLockSelect') as HTMLSelectElement).value;
+        const curClip = (document.getElementById('clipTimeout') as HTMLSelectElement).value;
+        const changed = curTheme !== originalTheme || curAccent !== originalAccent || curAutoLock !== originalAutoLock || curClip !== originalClip;
+        applyBtn.disabled = !changed;
+    };
+
+    ['themeSelect', 'accentColor', 'autoLockSelect', 'clipTimeout'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', checkChanges);
+        document.getElementById(id)?.addEventListener('input', checkChanges);
+    });
+
     $('#applySettingsBtn')?.addEventListener('click', async () => {
         const theme = (document.getElementById('themeSelect') as HTMLSelectElement).value;
         const accent = (document.getElementById('accentColor') as HTMLSelectElement).value;
@@ -716,6 +739,7 @@ async function renderSettings(area: HTMLElement) {
             startAutoLockTimer(parseInt(autoLock) || null);
             startClipboardTimer(parseInt(clip) || 15);
             toast('Settings applied', 'success');
+            applyBtn.disabled = true;
         } catch (e) { toast(String(e), 'error'); }
     });
 }
