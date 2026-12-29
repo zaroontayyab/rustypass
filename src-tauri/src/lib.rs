@@ -2,6 +2,9 @@ mod autolock;
 mod commands;
 mod crypto;
 mod error;
+mod export;
+mod export_commands;
+mod import;
 mod models;
 mod native_host;
 mod vault;
@@ -44,6 +47,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::list_vaults,
             commands::create_vault_cmd,
@@ -74,6 +78,14 @@ pub fn run() {
             commands::verify_vault,
             commands::get_password_strength,
             commands::generate_password,
+            export_commands::export_vault_json,
+            export_commands::export_vault_csv,
+            export_commands::export_vault_encrypted,
+            export_commands::export_vault_zip,
+            export_commands::decrypt_export,
+            export_commands::save_export_file,
+            commands::preview_import,
+            commands::import_into_vault,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

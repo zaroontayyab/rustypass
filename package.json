@@ -17,7 +17,8 @@
     "build:all": "npm run build && npm run build:native-host && npm run build:extension && npm run build:tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2"
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.9.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",

@@ -7,6 +7,7 @@ use crate::vault::{
     change_password, create_vault, delete_vault, list_vault_files, rename_vault,
     save_vault, unlock_vault, vault_path, verify_vault_integrity,
 };
+use crate::import::{parse_import, merge_into};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -35,7 +36,7 @@ impl Default for AppState {
 
 pub type VaultState = Arc<Mutex<AppState>>;
 
-fn err(e: RustyPassError) -> String {
+pub fn err(e: RustyPassError) -> String {
     e.to_string()
 }
 
@@ -52,6 +53,40 @@ pub struct CreateVaultResponse {
     pub path: String,
     pub name: String,
     pub id: String,
+}
+
+#[derive(Deserialize)]
+pub struct PreviewImportRequest {
+    pub file_base64: String,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ImportPreview {
+    pub format: String,
+    pub entry_count: usize,
+    pub folder_count: usize,
+    pub tag_count: usize,
+    pub source_vault_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ImportIntoVaultRequest {
+    pub file_base64: String,
+    #[serde(default)]
+    pub password: Option<String>,
+    pub target_vault: String,
+    #[serde(default)]
+    pub new_vault_password: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ImportResult {
+    pub vault_name: String,
+    pub entries_imported: usize,
+    pub folders_imported: usize,
+    pub tags_imported: usize,
 }
 
 #[derive(Deserialize)]
@@ -404,6 +439,106 @@ pub fn import_vault(name: String, data: String) -> Result<(), String> {
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[tauri::command]
+pub fn preview_import(req: PreviewImportRequest) -> Result<ImportPreview, String> {
+    use base64::{Engine as _, engine::general_purpose};
+    let bytes = general_purpose::STANDARD.decode(&req.file_base64).map_err(|e| e.to_string())?;
+    let parsed = match parse_import(&bytes, req.password.as_deref()) {
+        Ok(d) => d,
+        Err(crate::import::ParseFailure::NeedsPassword) => return Err("NEEDS_PASSWORD".into()),
+        Err(crate::import::ParseFailure::Invalid(m)) => return Err(m),
+    };
+    Ok(ImportPreview {
+        format: "rustypass-export".to_string(),
+        entry_count: parsed.entries.len(),
+        folder_count: parsed.folders.len(),
+        tag_count: parsed.tags.len(),
+        source_vault_name: parsed.source_vault_name,
+    })
+}
+
+#[tauri::command]
+pub fn import_into_vault(
+    req: ImportIntoVaultRequest,
+    state: State<'_, VaultState>,
+) -> Result<ImportResult, String> {
+    use base64::{Engine as _, engine::general_purpose};
+    let bytes = general_purpose::STANDARD.decode(&req.file_base64).map_err(|e| e.to_string())?;
+    let parsed = match parse_import(&bytes, req.password.as_deref()) {
+        Ok(d) => d,
+        Err(crate::import::ParseFailure::NeedsPassword) => return Err("NEEDS_PASSWORD".into()),
+        Err(crate::import::ParseFailure::Invalid(m)) => return Err(m),
+    };
+
+    let target_vault = req.target_vault.clone();
+    let path = crate::vault::vault_path(&target_vault);
+
+    let is_new = !path.exists();
+
+    if is_new {
+    let new_pw = req
+        .new_vault_password
+        .as_deref()
+        .ok_or_else(|| "Master password is required to create a new vault".to_string())?;
+        if new_pw.is_empty() {
+            return Err("Master password cannot be empty".into());
+        }
+        create_vault(&target_vault, new_pw).map_err(err)?;
+        let (meta, mut data, dek) = unlock_vault(&path, new_pw).map_err(err)?;
+        let (e, f, t) = merge_into(&mut data, parsed);
+        save_vault(&path, &data, &dek, &meta.settings).map_err(err)?;
+        activate_vault(state, path, meta, data, dek)?;
+        Ok(ImportResult {
+            vault_name: target_vault,
+            entries_imported: e,
+            folders_imported: f,
+            tags_imported: t,
+        })
+    } else {
+        let pw = req
+            .new_vault_password
+            .as_deref()
+            .ok_or_else(|| format!("Master password required to unlock vault '{target_vault}'"))?;
+        if pw.is_empty() {
+            return Err("Master password cannot be empty".into());
+        }
+        let (meta, mut data, dek) = unlock_vault(&path, pw).map_err(err)?;
+        let (e, f, t) = merge_into(&mut data, parsed);
+        save_vault(&path, &data, &dek, &meta.settings).map_err(err)?;
+        activate_vault(state, path, meta, data, dek)?;
+        Ok(ImportResult {
+            vault_name: target_vault,
+            entries_imported: e,
+            folders_imported: f,
+            tags_imported: t,
+        })
+    }
+}
+
+fn activate_vault(
+    state: State<'_, VaultState>,
+    path: std::path::PathBuf,
+    meta: crate::models::VaultMeta,
+    data: crate::models::VaultData,
+    dek: [u8; 32],
+) -> Result<(), String> {
+    let mut s = state.lock().map_err(|e| e.to_string())?;
+    if s.is_unlocked {
+        s.vault_path = None;
+        s.meta = None;
+        s.data = None;
+        s.dek = None;
+        s.is_unlocked = false;
+    }
+    s.vault_path = Some(path);
+    s.meta = Some(meta);
+    s.data = Some(data);
+    s.dek = Some(dek);
+    s.is_unlocked = true;
+    Ok(())
+}
+
 
 #[tauri::command]
 pub fn list_entries(state: State<'_, VaultState>) -> Result<Vec<EntryListItem>, String> {
