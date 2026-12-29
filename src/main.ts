@@ -28,6 +28,10 @@ const ICONS: Record<string, string> = {
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
   eye_off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.45 18.45 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
@@ -168,12 +172,12 @@ function renderShell() {
                     </div>
                     <div class="nav-section">
                         <button class="nav-item" data-page="generator">${icon('generator')}<span>Generator</span></button>
-                        <button class="nav-item" data-page="security">${icon('security')}<span>Security</span></button>
+                        ${isUnlocked ? '<button class="nav-item" data-page="security">' + icon('security') + '<span>Security</span></button>' : ''}
                         <button class="nav-item" data-page="settings">${icon('settings')}<span>Settings</span></button>
                     </div>
                 </nav>
                 <div class="sidebar-footer">
-                    <button id="lockBtn" class="lock-btn">${icon('lock')}<span>Lock Vault</span></button>
+                    ${isUnlocked ? '<button id="lockBtn" class="lock-btn">' + icon('lock') + '<span>Lock Vault</span></button>' : ''}
                 </div>
             </aside>
             <main class="main-content">
@@ -209,7 +213,7 @@ function renderShell() {
         });
     });
 
-    $('#lockBtn').addEventListener('click', async () => {
+    $('#lockBtn')?.addEventListener('click', async () => {
         await invoke('lock_vault');
         isUnlocked = false;
         currentVault = null;
@@ -243,7 +247,7 @@ async function loadEntries() {
 
 function renderContent() {
     const area = $('#contentArea');
-    if (!isUnlocked && currentPage !== 'vaults') {
+    if (!isUnlocked && currentPage !== 'vaults' && currentPage !== 'settings') {
         area.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('lock')}</div><h2>Vault Locked</h2><p>Please unlock a vault to continue.</p></div>`;
         return;
     }
@@ -596,7 +600,8 @@ function renderSecurity(area: HTMLElement) {
 }
 
 async function renderSettings(area: HTMLElement) {
-    const settings = await invoke<any>('get_settings');
+    let settings: any = null;
+    try { settings = await invoke<any>('get_settings'); } catch { settings = null; }
     const theme = settings?.theme || 'dark';
     const accent = settings?.accent_color || '#E87932';
     const autoLock = settings?.auto_lock_minutes ?? null;
@@ -628,7 +633,7 @@ async function renderSettings(area: HTMLElement) {
                     </select>
                 </div>
             </div>
-            <div class="settings-card">
+            <div class="settings-card" style="${isUnlocked ? '' : 'display:none'}">
                 <h3>Security</h3>
                 <div class="setting-row">
                     <label>Auto-lock Timeout</label>
@@ -652,28 +657,45 @@ async function renderSettings(area: HTMLElement) {
                 </div>
             </div>
             <div class="settings-card">
-                <h3>Vault Backup</h3>
-                <div class="setting-row">
-                    <label>Export Format</label>
-                    <select id="exportFormat" class="setting-select">
+                <h3>Import Vault</h3>
+                <div style="display:flex;gap:8px;margin-bottom:12px">
+                    <button class="btn btn-sm btn-primary" id="catExportBtn" type="button">Export</button>
+                    <button class="btn btn-sm" id="catImportBtn" type="button">Import</button>
+                </div>
+                <div id="exportPanel">
+                    <div class="setting-row">
+                        <label>Vault</label>
+                        <select id="exportVaultSelect" class="setting-select">
+<option value="" selected style="color:var(--text-muted)">Select a Vault</option>
+                        </select>
+                    </div>
+                    <div class="setting-row" style="${isUnlocked ? '' : 'display:none'}">
+                        <label>Export Format</label>
+<select id="exportFormat" class="setting-select">
+                        <option value="" selected style="color:var(--text-muted)">Select a Format</option>
                         <option value="json">JSON</option>
-                        <option value="csv">CSV</option>
-                        <option value="encrypted">Encrypted JSON</option>
-                        <option value="zip">ZIP (with attachments)</option>
-                    </select>
+                            <option value="csv">CSV</option>
+                            <option value="encrypted">Encrypted JSON</option>
+                            <option value="zip">ZIP</option>
+                            <option value="encrypted-zip">Encrypted ZIP</option>
+                        </select>
+                    </div>
+                    <div class="setting-row" id="exportPasswordRow" style="${isUnlocked ? '' : 'display:none'}">
+                        <label>Export Password</label>
+                        <input type="password" id="exportPassword" class="form-input" placeholder="Required for encrypted exports" />
+                    </div>
+                    <div style="display:flex;gap:8px">
+                        ${isUnlocked ? '<button id="exportVaultBtn" class="btn btn-sm">' + (icon('download') || '') + ' Export</button>' : ''}
+                    </div>
                 </div>
-                <div class="setting-row">
-                    <label>Export Password (for encrypted export)</label>
-                    <input type="password" id="exportPassword" class="form-input" placeholder="Leave empty for JSON/CSV/ZIP" />
+                <div id="importPanel" style="display:none">
+                    <div id="importDropZone" style="border:2px dashed var(--border);border-radius:8px;padding:24px;text-align:center;color:var(--text-muted);cursor:pointer;margin-top:8px">
+                        <div style="font-size:24px;margin-bottom:8px">${icon('upload')}</div>
+                        <div style="font-weight:600">Import</div>
+                        <div style="font-size:11px;margin-top:6px">Max 50 MB. Supported: .json, .csv, .zip, encrypted json, encrypted zip</div>
+                    </div>
                 </div>
-                <div style="display:flex;gap:8px">
-                    <button id="exportVaultBtn" class="btn btn-sm">${icon('download') || ''} Export</button>
-                    <button id="importVaultBtn" class="btn btn-sm">${icon('plus') || ''} Import</button>
-                    <input type="file" id="importFile" accept=".rustypass,.csv,.json,.zip" style="display:none" />
-                </div>
-                <div style="font-size:11px;color:var(--text-muted);margin-top:4px">
-                    JSON and CSV exports contain plaintext credentials. Encrypted JSON and ZIP require a password.
-                </div>
+                <input type="file" id="importFile" accept=".rustypass,.csv,.json,.zip" style="display:none" />
             </div>
             <div class="settings-card">
                 <h3>About</h3>
@@ -693,8 +715,73 @@ async function renderSettings(area: HTMLElement) {
     document.documentElement.style.setProperty('--accent', accent);
     document.documentElement.style.setProperty('--accent-hover', accent);
 
+    const updateExportVisibility = () => {
+        const fmt = (document.getElementById('exportFormat') as HTMLSelectElement).value;
+        const encrypted = fmt === 'encrypted' || fmt === 'encrypted-zip';
+        const plaintext = fmt === 'json' || fmt === 'csv';
+        const pwRow = document.getElementById('exportPasswordRow') as HTMLElement;
+        const warn = document.getElementById('exportWarning') as HTMLElement;
+        if (pwRow) pwRow.style.display = encrypted ? '' : 'none';
+        if (warn) warn.style.display = plaintext ? '' : 'none';
+    };
+    document.getElementById('exportFormat')?.addEventListener('change', updateExportVisibility);
+    updateExportVisibility();
+
+    const vaultSelect = document.getElementById('exportVaultSelect') as HTMLSelectElement | null;
+    if (vaultSelect) {
+        try {
+            const vaults = await invoke<VaultListItem[]>('list_vaults');
+            vaultSelect.innerHTML = '<option value="" selected style="color:var(--text-muted)">Select a Vault</option>' + vaults.map(v => `<option value="${v.name}">${v.name}</option>`).join('');
+        } catch { /* ignore */ }
+    }
+
+    const catExportBtn = document.getElementById('catExportBtn');
+    const catImportBtn = document.getElementById('catImportBtn');
+    const exportPanel = document.getElementById('exportPanel');
+    const importPanel = document.getElementById('importPanel');
+    const setCategory = (cat: 'export' | 'import') => {
+        if (exportPanel) exportPanel.style.display = cat === 'export' ? '' : 'none';
+        if (importPanel) importPanel.style.display = cat === 'import' ? '' : 'none';
+        catExportBtn?.classList.toggle('btn-primary', cat === 'export');
+        catImportBtn?.classList.toggle('btn-primary', cat === 'import');
+    };
+    catExportBtn?.addEventListener('click', () => setCategory('export'));
+    catImportBtn?.addEventListener('click', () => setCategory('import'));
+    setCategory('export');
+
+    const updateSelectColor = () => {
+        const vs = document.getElementById('exportVaultSelect') as HTMLSelectElement | null;
+        const fs = document.getElementById('exportFormat') as HTMLSelectElement | null;
+        if (vs) vs.style.color = vs.value ? '' : 'var(--text-muted)';
+        if (fs) fs.style.color = fs.value ? '' : 'var(--text-muted)';
+        const btn = document.getElementById('exportVaultBtn') as HTMLButtonElement | null;
+        if (btn) {
+            const ok = !!vs?.value && !!fs?.value;
+            btn.disabled = !ok;
+            btn.style.cursor = ok ? '' : 'not-allowed';
+            btn.style.opacity = ok ? '' : '0.5';
+        }
+    };
+    document.getElementById('exportVaultSelect')?.addEventListener('change', updateSelectColor);
+    document.getElementById('exportFormat')?.addEventListener('change', updateSelectColor);
+    updateSelectColor();
+
     $('#exportVaultBtn')?.addEventListener('click', async () => {
+        const selectedVault = (document.getElementById('exportVaultSelect') as HTMLSelectElement)?.value || currentVault?.name || '';
         const format = (document.getElementById('exportFormat') as HTMLSelectElement).value;
+        if (!selectedVault) { toast('Please select a vault', 'error'); return; }
+        if (!format) { toast('Please select a format', 'error'); return; }
+        if (selectedVault && (!currentVault || currentVault.name !== selectedVault)) {
+            const pw = await promptPassword('Unlock Vault', `Enter master password for '${selectedVault}':`);
+            if (pw == null) return;
+            try {
+                await invoke('unlock_vault_cmd', { req: { name: selectedVault, password: pw } });
+                isUnlocked = true;
+                currentVault = await invoke<VaultMeta | null>('get_vault_info');
+                await applySettings();
+                renderContent();
+            } catch (e) { toast(String(e), 'error'); return; }
+        }
         const password = (document.getElementById('exportPassword') as HTMLInputElement).value;
         try {
             let content: string | Uint8Array;
@@ -710,6 +797,7 @@ async function renderSettings(area: HTMLElement) {
                 defaultName = 'rustypass-export.csv';
                 filters = [{ name: 'CSV', extensions: ['csv'] }];
             } else if (format === 'encrypted') {
+                if (!password) { toast('Export password is required for encrypted exports', 'error'); return; }
                 content = await invoke<string>('export_vault_encrypted', { password });
                 defaultName = 'rustypass-export-encrypted.json';
                 filters = [{ name: 'Encrypted JSON', extensions: ['json'] }];
@@ -718,6 +806,12 @@ async function renderSettings(area: HTMLElement) {
                 content = buf as unknown as Uint8Array;
                 defaultName = 'rustypass-export.zip';
                 filters = [{ name: 'ZIP Archive', extensions: ['zip'] }];
+            } else if (format === 'encrypted-zip') {
+                if (!password) { toast('Export password is required for encrypted exports', 'error'); return; }
+                const buf = await invoke('export_vault_encrypted_zip', { password });
+                content = buf as unknown as Uint8Array;
+                defaultName = 'rustypass-export-encrypted.zip';
+                filters = [{ name: 'Encrypted ZIP', extensions: ['zip'] }];
             } else {
                 toast('Unknown export format', 'error');
                 return;
@@ -744,6 +838,24 @@ async function renderSettings(area: HTMLElement) {
     $('#importVaultBtn')?.addEventListener('click', () => {
         $('#importFile')?.click();
     });
+    const dropZone = document.getElementById('importDropZone');
+    const importInput = document.getElementById('importFile') as HTMLInputElement;
+    if (dropZone && importInput) {
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = 'var(--accent)'; });
+        dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = 'var(--border)'; });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--border)';
+            const file = e.dataTransfer?.files?.[0];
+            if (!file) return;
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            importInput.files = dt.files;
+            importInput.dispatchEvent(new Event('change'));
+        });
+        dropZone.addEventListener('click', () => importInput.click());
+    }
+
     $('#importFile')?.addEventListener('change', async (e) => {
         const input = e.target as HTMLInputElement;
         const file = input.files?.[0];
@@ -761,14 +873,14 @@ async function renderSettings(area: HTMLElement) {
             let filePassword: string | null = null;
             let preview: any;
             try {
-                preview = await invoke('preview_import', { file_base64: fileBase64, password: null });
+                preview = await invoke('preview_import', { req: { file_base64: fileBase64, password: null } });
             } catch (err) {
                 const msg = String(err);
                 if (msg === 'NEEDS_PASSWORD') {
                     filePassword = await promptPassword('Encrypted file', 'This export is encrypted. Enter the file password:');
                     if (filePassword == null) { input.value = ''; return; }
                     try {
-                        preview = await invoke('preview_import', { file_base64: fileBase64, password: filePassword });
+                        preview = await invoke('preview_import', { req: { file_base64: fileBase64, password: filePassword } });
                     } catch (err2) {
                         toast(String(err2 === 'NEEDS_PASSWORD' ? 'Wrong file password' : err2), 'error');
                         input.value = '';
@@ -1150,11 +1262,10 @@ async function showImportModal(fileBase64: string, filePassword: string | null, 
             <div class="form-group">
                 <label>Import into</label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                    <button class="btn ${mode === 'existing' ? 'btn-primary' : ''}" id="importModeExisting" type="button">Existing vault</button>
-                    <button class="btn ${mode === 'new' ? 'btn-primary' : ''}" id="importModeNew" type="button">Create new vault</button>
+                    ${hasVaults ? '<button class="btn ' + (mode === 'existing' ? 'btn-primary' : '') + '" id="importModeExisting" type="button">Existing vault</button><button class="btn ' + (mode === 'new' ? 'btn-primary' : '') + '" id="importModeNew" type="button">Create new vault</button>' : '<span style="font-size:12px;color:var(--text-muted)">No existing vaults available. Create a new vault to import into.</span>'}
                 </div>
             </div>
-            <div id="importExistingPanel" style="${mode === 'existing' ? '' : 'display:none'}">
+            <div id="importExistingPanel" style="${(!hasVaults || mode !== 'existing') ? 'display:none' : ''}">
                 <div class="form-group">
                     <label>Select vault</label>
                     <select id="importVaultSelect" class="form-input">
@@ -1166,7 +1277,7 @@ async function showImportModal(fileBase64: string, filePassword: string | null, 
                     <input type="password" id="importExistingPw" class="form-input" placeholder="Master password" />
                 </div>
             </div>
-            <div id="importNewPanel" style="${mode === 'new' ? '' : 'display:none'}">
+            <div id="importNewPanel" style="${(!hasVaults || mode === 'new') ? '' : 'display:none'}">
                 <div class="form-group">
                     <label>New vault name</label>
                     <input type="text" id="importNewName" class="form-input" placeholder="My Vault" />
@@ -1186,12 +1297,14 @@ async function showImportModal(fileBase64: string, filePassword: string | null, 
 
     const setMode = (m: 'existing' | 'new') => {
         mode = m;
-        const ex = document.getElementById('importModeExisting') as HTMLButtonElement;
-        const nw = document.getElementById('importModeNew') as HTMLButtonElement;
-        ex.classList.toggle('btn-primary', m === 'existing');
-        nw.classList.toggle('btn-primary', m === 'new');
-        document.getElementById('importExistingPanel')!.style.display = m === 'existing' ? '' : 'none';
-        document.getElementById('importNewPanel')!.style.display = m === 'new' ? '' : 'none';
+        const ex = document.getElementById('importModeExisting') as HTMLButtonElement | null;
+        const nw = document.getElementById('importModeNew') as HTMLButtonElement | null;
+        if (ex) ex.classList.toggle('btn-primary', m === 'existing');
+        if (nw) nw.classList.toggle('btn-primary', m === 'new');
+        const exPanel = document.getElementById('importExistingPanel');
+        const newPanel = document.getElementById('importNewPanel');
+        if (exPanel) exPanel.style.display = m === 'existing' ? '' : 'none';
+        if (newPanel) newPanel.style.display = m === 'new' ? '' : 'none';
     };
     $('#importModeExisting')?.addEventListener('click', () => setMode('existing'));
     $('#importModeNew')?.addEventListener('click', () => setMode('new'));
@@ -1212,10 +1325,12 @@ async function showImportModal(fileBase64: string, filePassword: string | null, 
         }
         try {
             const res = await invoke<ImportResult>('import_into_vault', {
-                file_base64: fileBase64,
-                password: filePassword,
-                target_vault: targetVault,
-                new_vault_password: newVaultPassword,
+                req: {
+                    file_base64: fileBase64,
+                    password: filePassword,
+                    target_vault: targetVault,
+                    new_vault_password: newVaultPassword,
+                }
             });
             overlay.remove();
             toast(`Imported into '${res.vault_name}': ${res.entries_imported} entries, ${res.folders_imported} folders, ${res.tags_imported} tags`, 'success');

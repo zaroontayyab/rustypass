@@ -33,7 +33,7 @@
   --accent-hover: var(--accent-hover);
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; outline: none; }
 
 html, body {
   height: 100%;
@@ -577,3 +577,6 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
   .brand-name, .nav-item span, .nav-label, .lock-btn span { display: none; }
   .nav-item { justify-content: center; padding: 10px; }
 }
+#exportVaultBtn { transition: border-color var(--transition); }
+#exportVaultBtn:hover:not(:disabled) { background: var(--surface-2) !important; border-color: var(--accent) !important; color: var(--text) !important; transform: none !important; }
+#exportVaultBtn:disabled, #exportVaultBtn:disabled:hover { background: var(--surface-2) !important; border-color: var(--border) !important; color: var(--text) !important; transform: none !important; cursor: not-allowed; opacity: 0.5; }

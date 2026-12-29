@@ -14,8 +14,8 @@ pub enum RustyPassError {
     VaultAlreadyUnlocked,
     #[error("Invalid master password")]
     InvalidPassword,
-    #[error("Vault file is corrupted or tampered with")]
-    VaultCorrupted,
+    #[error("Vault file is corrupted or tampered with: {0}")]
+    VaultCorrupted(String),
     #[error("Unsupported vault version: {0}")]
     UnsupportedVersion(u32),
     #[error("Entry not found: {0}")]

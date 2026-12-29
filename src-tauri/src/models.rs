@@ -58,7 +58,7 @@ pub struct VaultData {
     pub tags: Vec<Tag>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct Folder {
     pub id: String,
     pub name: String,
@@ -66,7 +66,7 @@ pub struct Folder {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct Tag {
     pub id: String,
     pub name: String,

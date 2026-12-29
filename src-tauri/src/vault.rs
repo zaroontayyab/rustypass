@@ -247,7 +247,7 @@ pub fn verify_vault_integrity(path: &Path, password: &str) -> Result<bool> {
     match unlock_vault(path, password) {
         Ok(_) => Ok(true),
         Err(crate::error::RustyPassError::InvalidPassword) => Ok(false),
-        Err(crate::error::RustyPassError::VaultCorrupted) | Err(crate::error::RustyPassError::SerializationError(_)) => Ok(false),
+        Err(crate::error::RustyPassError::VaultCorrupted(_)) | Err(crate::error::RustyPassError::SerializationError(_)) => Ok(false),
         Err(e) => Err(e),
     }
 }
@@ -270,6 +270,7 @@ pub fn get_vault_metadata(path: &Path) -> Result<VaultMeta> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{Entry, EntryType, SecretString};
     use tempfile::TempDir;
 
     fn test_vault_path(dir: &TempDir, name: &str) -> PathBuf {
@@ -496,5 +497,75 @@ mod tests {
         }
         fs::rename(&tmp, path).map_err(|e| crate::error::RustyPassError::IoError(e.to_string()))?;
         Ok(())
+    }
+
+    #[test]
+    fn test_vault_save_load_and_export_roundtrip() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = test_vault_path(&dir, "roundtrip");
+
+        create_vault_inner(&dir, "roundtrip", "pass123").unwrap();
+        let (meta, mut data, dek) = unlock_vault_inner(&dir, &path, "pass123").unwrap();
+
+        let mut entry = Entry {
+            id: "e-1".to_string(),
+            entry_type: EntryType::Login,
+            title: "Roundtrip Login".to_string(),
+            username: Some("user".to_string()),
+            password: Some(SecretString("pass".to_string())),
+            url: None,
+            email: None,
+            notes: None,
+            folder_id: None,
+            tags: vec!["tag1".to_string()],
+            favorite: false,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            cardholder: None,
+            card_number: None,
+            expiry_date: None,
+            cvv: None,
+            full_name: None,
+            phone: None,
+            address: None,
+            date_of_birth: None,
+            network_name: None,
+            security_type: None,
+            host: None,
+            port: None,
+            private_key: None,
+            public_key: None,
+            passphrase: None,
+            product_name: None,
+            license_key: None,
+            vendor: None,
+            purchase_date: None,
+            license_expiry_date: None,
+            custom_fields: vec![],
+        };
+        data.entries.push(entry);
+
+        let settings = meta.settings.clone();
+        save_vault(&path, &data, &dek, &settings).unwrap();
+
+        let (meta2, data2, _) = unlock_vault_inner(&dir, &path, "pass123").unwrap();
+        assert_eq!(data2.entries.len(), 1);
+        assert_eq!(data2.entries[0].title, "Roundtrip Login");
+        assert_eq!(
+            data2.entries[0].password.as_ref().map(|s| s.0.clone()),
+            Some("pass".to_string())
+        );
+        assert_eq!(data2.entries[0].tags, vec!["tag1".to_string()]);
+
+        // Export from the live vault data and import it back.
+        let json = crate::export::export_json(&meta2, &data2).unwrap();
+        let parsed = crate::import::parse_import(json.as_bytes(), None).unwrap();
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].title, "Roundtrip Login");
+        assert_eq!(
+            parsed.entries[0].password.as_ref().map(|s| s.0.clone()),
+            Some("pass".to_string())
+        );
+        assert_eq!(parsed.source_vault_name.as_deref(), Some("roundtrip"));
     }
 }

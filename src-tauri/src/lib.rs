@@ -82,6 +82,7 @@ pub fn run() {
             export_commands::export_vault_csv,
             export_commands::export_vault_encrypted,
             export_commands::export_vault_zip,
+            export_commands::export_vault_encrypted_zip,
             export_commands::decrypt_export,
             export_commands::save_export_file,
             commands::preview_import,

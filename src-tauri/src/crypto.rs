@@ -8,7 +8,7 @@ use rand::RngCore;
 use zeroize::Zeroize;
 
 const VAULT_VERSION: u32 = 2;
-const NONCE_LEN: usize = 24;
+pub(crate) const NONCE_LEN: usize = 24;
 const KEY_LEN: usize = 32;
 const SALT_LEN: usize = 32;
 
