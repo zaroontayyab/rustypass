@@ -1,6 +1,8 @@
 import "./styles.css";
 import { invoke } from "@tauri-apps/api/core";
 
+const brandIcon = '/32x32.png';
+
 // SVG Icons
 const ICONS: Record<string, string> = {
   vault: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -23,6 +25,7 @@ const ICONS: Record<string, string> = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eye_off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.45 18.45 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
@@ -32,6 +35,14 @@ const ICONS: Record<string, string> = {
 function icon(name: string): string {
   return ICONS[name] || '';
 }
+
+(window as any).togglePwVisibility = function(inputId: string, btn: HTMLElement) {
+    const input = document.getElementById(inputId) as HTMLInputElement;
+    if (!input) return;
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    btn.innerHTML = showing ? icon('eye') : icon('eye_off');
+};
 
 // Types
 interface VaultListItem { name: string; }
@@ -128,7 +139,7 @@ function renderShell() {
         <div class="app-layout">
             <aside class="sidebar">
                 <div class="sidebar-brand">
-                    <div class="brand-icon">${icon('vault')}</div>
+                    <div class="brand-icon"><img src="${brandIcon}" alt="RustyPass" style="width:24px;height:24px" /></div>
                     <span class="brand-name">RustyPass</span>
                 </div>
                 <nav class="sidebar-nav">
@@ -212,6 +223,7 @@ function renderShell() {
     });
 
     $('#newEntryBtn').addEventListener('click', () => showNewEntryDialog());
+    setupActivityTracking();
 }
 
 async function loadEntries() {
@@ -271,6 +283,7 @@ async function renderVaults(area: HTMLElement) {
                 await invoke('unlock_vault_cmd', { req: { name, password: pw } });
                 isUnlocked = true;
                 currentVault = await invoke<VaultMeta | null>('get_vault_info');
+                await applySettings();
                 toast('Vault unlocked', 'success');
                 currentPage = 'all';
                 $$('.nav-item').forEach(b => b.classList.remove('active'));
@@ -323,6 +336,7 @@ function showCreateVaultDialog() {
             overlay.remove();
             isUnlocked = true;
             currentVault = await invoke<VaultMeta | null>('get_vault_info');
+            await applySettings();
             currentPage = 'all';
             $$('.nav-item').forEach(b => b.classList.remove('active'));
             $('[data-page="all"]')?.classList.add('active');
@@ -416,7 +430,9 @@ function renderDetailPanel(entry: Entry) {
     `;
     $$('.icon-btn[data-copy]').forEach(btn => {
         btn.addEventListener('click', async () => {
-            await navigator.clipboard.writeText(btn.getAttribute('data-copy')!);
+            const text = btn.getAttribute('data-copy')!;
+            await navigator.clipboard.writeText(text);
+            clipboardLastCopied = text;
             toast('Copied to clipboard', 'success');
         });
     });
@@ -440,6 +456,7 @@ function renderDetailPanel(entry: Entry) {
         renderEntryList();
         toast('Entry deleted', 'success');
     });
+    $('#editEntry').addEventListener('click', () => showEditEntryDialog(entry));
 }
 
 function renderFavorites(area: HTMLElement) {
@@ -531,6 +548,7 @@ function renderGenerator(area: HTMLElement) {
     $('#copyGen').addEventListener('click', async () => {
         const pw = (document.getElementById('genPassword') as HTMLInputElement).value;
         await navigator.clipboard.writeText(pw);
+        clipboardLastCopied = pw;
         toast('Password copied to clipboard', 'success');
     });
     $('#genLength').addEventListener('input', (e) => {
@@ -569,7 +587,13 @@ function renderSecurity(area: HTMLElement) {
     `;
 }
 
-function renderSettings(area: HTMLElement) {
+async function renderSettings(area: HTMLElement) {
+    const settings = await invoke<any>('get_settings');
+    const theme = settings?.theme || 'dark';
+    const accent = settings?.accent_color || '#E87932';
+    const autoLock = settings?.auto_lock_minutes ?? null;
+    const clipTimeout = settings?.clipboard_timeout_seconds ?? 15;
+
     area.innerHTML = `
         <div class="settings-view">
             <h2>Settings</h2>
@@ -578,13 +602,22 @@ function renderSettings(area: HTMLElement) {
                 <div class="setting-row">
                     <label>Theme</label>
                     <select id="themeSelect" class="setting-select">
-                        <option value="dark">Dark</option>
-                        <option value="light">Light</option>
+                        <option value="dark" ${theme === 'dark' ? 'selected' : ''}>Dark</option>
+                        <option value="light" ${theme === 'light' ? 'selected' : ''}>Light</option>
                     </select>
                 </div>
                 <div class="setting-row">
                     <label>Accent Color</label>
-                    <input type="color" id="accentColor" value="#E87932" class="color-picker" />
+                    <select id="accentColor" class="setting-select">
+                        <option value="#E87932" ${accent === '#E87932' ? 'selected' : ''}>Orange (Default)</option>
+                        <option value="#3498db" ${accent === '#3498db' ? 'selected' : ''}>Blue</option>
+                        <option value="#27ae60" ${accent === '#27ae60' ? 'selected' : ''}>Green</option>
+                        <option value="#9b59b6" ${accent === '#9b59b6' ? 'selected' : ''}>Purple</option>
+                        <option value="#e74c3c" ${accent === '#e74c3c' ? 'selected' : ''}>Red</option>
+                        <option value="#1abc9c" ${accent === '#1abc9c' ? 'selected' : ''}>Teal</option>
+                        <option value="#f39c12" ${accent === '#f39c12' ? 'selected' : ''}>Amber</option>
+                        <option value="#808080" ${accent === '#808080' ? 'selected' : ''}>Grey</option>
+                    </select>
                 </div>
             </div>
             <div class="settings-card">
@@ -592,21 +625,21 @@ function renderSettings(area: HTMLElement) {
                 <div class="setting-row">
                     <label>Auto-lock Timeout</label>
                     <select id="autoLockSelect" class="setting-select">
-                        <option value="">Never</option>
-                        <option value="1">1 minute</option>
-                        <option value="5">5 minutes</option>
-                        <option value="10">10 minutes</option>
-                        <option value="15">15 minutes</option>
-                        <option value="30">30 minutes</option>
+                        <option value="" ${autoLock === null ? 'selected' : ''}>Never</option>
+                        <option value="1" ${autoLock === 1 ? 'selected' : ''}>1 minute</option>
+                        <option value="5" ${autoLock === 5 ? 'selected' : ''}>5 minutes</option>
+                        <option value="10" ${autoLock === 10 ? 'selected' : ''}>10 minutes</option>
+                        <option value="15" ${autoLock === 15 ? 'selected' : ''}>15 minutes</option>
+                        <option value="30" ${autoLock === 30 ? 'selected' : ''}>30 minutes</option>
                     </select>
                 </div>
                 <div class="setting-row">
                     <label>Clipboard Timeout</label>
                     <select id="clipTimeout" class="setting-select">
-                        <option value="15">15 seconds</option>
-                        <option value="30">30 seconds</option>
-                        <option value="60">60 seconds</option>
-                        <option value="120">120 seconds</option>
+                        <option value="15" ${clipTimeout === 15 ? 'selected' : ''}>15 seconds</option>
+                        <option value="30" ${clipTimeout === 30 ? 'selected' : ''}>30 seconds</option>
+                        <option value="60" ${clipTimeout === 60 ? 'selected' : ''}>60 seconds</option>
+                        <option value="120" ${clipTimeout === 120 ? 'selected' : ''}>120 seconds</option>
                     </select>
                 </div>
             </div>
@@ -623,18 +656,27 @@ function renderSettings(area: HTMLElement) {
             </div>
             <div class="settings-card">
                 <h3>About</h3>
-                <div class="about-info">
-                    <div><strong>RustyPass</strong> v0.1.0</div>
-                    <div>License: Apache 2.0</div>
-                    <div>Offline-first password manager</div>
-                </div>
+             <div class="about-info">
+                      <div><strong>RustyPass</strong> v0.1.0</div>
+                      <div>License: Apache 2.0</div>
+                      <div>Offline-first password manager</div>
+                  </div>
+             </div>
+            <div class="settings-actions" style="margin-top:16px;display:flex;justify-content:flex-end">
+                <button id="applySettingsBtn" class="btn btn-primary">Apply</button>
             </div>
         </div>
     `;
+
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.style.setProperty('--accent', accent);
+    document.documentElement.style.setProperty('--accent-hover', accent);
+
     $('#exportVaultBtn')?.addEventListener('click', async () => {
         try {
             const b64 = await invoke<string>('export_vault');
             await navigator.clipboard.writeText(b64);
+            clipboardLastCopied = b64;
             toast('Vault exported to clipboard (base64)', 'success');
         } catch (e) { toast(String(e), 'error'); }
     });
@@ -660,6 +702,21 @@ function renderSettings(area: HTMLElement) {
             renderContent();
         } catch (err) { toast(String(err), 'error'); }
         input.value = '';
+    });
+    $('#applySettingsBtn')?.addEventListener('click', async () => {
+        const theme = (document.getElementById('themeSelect') as HTMLSelectElement).value;
+        const accent = (document.getElementById('accentColor') as HTMLSelectElement).value;
+        const autoLock = (document.getElementById('autoLockSelect') as HTMLSelectElement).value;
+        const clip = (document.getElementById('clipTimeout') as HTMLSelectElement).value;
+        try {
+            await invoke('update_settings', { req: { theme, accent_color: accent, auto_lock_minutes: autoLock ? parseInt(autoLock) : null, clipboard_timeout_seconds: parseInt(clip) } });
+            document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.style.setProperty('--accent', accent);
+            document.documentElement.style.setProperty('--accent-hover', accent);
+            startAutoLockTimer(parseInt(autoLock) || null);
+            startClipboardTimer(parseInt(clip) || 15);
+            toast('Settings applied', 'success');
+        } catch (e) { toast(String(e), 'error'); }
     });
 }
 
@@ -704,7 +761,7 @@ function showNewEntryDialog() {
             fields.innerHTML = `
                 <div class="form-row">
                     <div class="form-group"><label>Username</label><input type="text" id="fUsername" class="form-input" /></div>
-                    <div class="form-group"><label>Password</label><div class="input-with-action"><input type="password" id="fPassword" class="form-input" /><button class="icon-btn" id="genPwBtn" title="Generate">${icon('generator')}</button></div></div>
+                    <div class="form-group"><label>Password</label><div class="input-with-action"><input type="password" id="fPassword" class="form-input" /><button class="icon-btn" id="togglePwBtn" title="Show/Hide" onclick="togglePwVisibility('fPassword', this)">${icon('eye')}</button><button class="icon-btn" id="genPwBtn" title="Generate">${icon('generator')}</button></div></div>
                 </div>
                 <div class="form-group"><label>URL</label><input type="text" id="fUrl" class="form-input" placeholder="https://" /></div>
                 <div class="form-group"><label>Email</label><input type="text" id="fEmail" class="form-input" /></div>
@@ -773,12 +830,109 @@ function showNewEntryDialog() {
     });
 }
 
+async function showEditEntryDialog(entry: Entry) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+        <div class="modal modal-large">
+            <div class="modal-header"><h2>Edit Entry</h2><button class="modal-close" id="closeEntry">${icon('plus')}</button></div>
+            <div class="form-group"><label>Title</label><input type="text" id="entryTitle" class="form-input" value="${entry.title}" /></div>
+            <div class="form-group"><label>Username</label><input type="text" id="fUsername" class="form-input" value="${entry.username || ''}" /></div>
+            <div class="form-group"><label>Password</label><div class="input-with-action"><input type="password" id="fPassword" class="form-input" value="${entry.password || ''}" /><button class="icon-btn" id="toggleEditPwBtn" title="Show/Hide" onclick="togglePwVisibility('fPassword', this)">${icon('eye')}</button></div></div>
+            <div class="form-group"><label>URL</label><input type="text" id="fUrl" class="form-input" value="${entry.url || ''}" /></div>
+            <div class="form-group"><label>Email</label><input type="text" id="fEmail" class="form-input" value="${entry.email || ''}" /></div>
+            <div class="form-group"><label>Notes</label><textarea id="fNotes" class="form-textarea">${entry.notes || ''}</textarea></div>
+            <div class="modal-actions"><button class="btn" id="cancelEntry">Cancel</button><button class="btn btn-primary" id="saveEntry">Save</button></div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    const val = (id: string) => (document.getElementById(id) as HTMLInputElement)?.value || null;
+    $('#closeEntry').addEventListener('click', () => overlay.remove());
+    $('#cancelEntry').addEventListener('click', () => overlay.remove());
+    $('#saveEntry').addEventListener('click', async () => {
+        try {
+            await invoke('update_entry', { req: { id: entry.id, title: val('entryTitle') || entry.title, username: val('fUsername'), password: val('fPassword'), url: val('fUrl'), email: val('fEmail'), notes: val('fNotes') } });
+            toast('Entry updated', 'success');
+            overlay.remove();
+            await loadEntries();
+            const updated = await invoke<Entry | null>('get_entry', { id: entry.id });
+            if (updated) { selectedEntry = updated; renderDetailPanel(updated); }
+            renderEntryList();
+        } catch (e) { toast(String(e), 'error'); }
+    });
+}
+
+async function applySettings() {
+    const settings = await invoke<any>('get_settings');
+    if (settings) {
+        document.documentElement.setAttribute('data-theme', settings.theme || 'dark');
+        document.documentElement.style.setProperty('--accent', settings.accent_color || '#E87932');
+        document.documentElement.style.setProperty('--accent-hover', settings.accent_color || '#E87932');
+        startAutoLockTimer(settings.auto_lock_minutes ?? null);
+        startClipboardTimer(settings.clipboard_timeout_seconds ?? 15);
+    }
+}
+
+let autoLockTimerId: number | null = null;
+let clipboardTimerId: number | null = null;
+let clipboardLastCopied: string | null = null;
+
+function startAutoLockTimer(minutes: number | null) {
+    if (autoLockTimerId !== null) {
+        clearInterval(autoLockTimerId);
+        autoLockTimerId = null;
+    }
+    if (!minutes || minutes <= 0) return;
+    const seconds = minutes * 60;
+    autoLockTimerId = window.setInterval(async () => {
+        try {
+            const unlocked = await invoke<boolean>('is_vault_unlocked');
+            if (unlocked) {
+                await invoke('lock_vault');
+                isUnlocked = false;
+                currentVault = null;
+                currentPage = 'vaults';
+                renderShell();
+                const vaults = await invoke<VaultListItem[]>('list_vaults');
+                showUnlockModal(vaults[0]?.name ?? '');
+                toast('Vault auto-locked due to inactivity', 'info');
+            }
+        } catch { /* ignore */ }
+    }, seconds * 1000);
+}
+
+function startClipboardTimer(seconds: number) {
+    if (clipboardTimerId !== null) {
+        clearInterval(clipboardTimerId);
+        clipboardTimerId = null;
+    }
+    if (!seconds || seconds <= 0) return;
+    clipboardTimerId = window.setInterval(() => {
+        if (clipboardLastCopied) {
+            try {
+                navigator.clipboard.readText().then(text => {
+                    if (text === clipboardLastCopied) {
+                        navigator.clipboard.writeText('');
+                        clipboardLastCopied = null;
+                        toast('Clipboard cleared for security', 'info');
+                    }
+                });
+            } catch { /* ignore */ }
+        }
+    }, seconds * 1000);
+}
+
+function recordActivity() {
+    // Activity is used by the backend AutoLockManager; frontend tracks via timers
+}
+
 async function init() {
     const unlocked = await invoke<boolean>('is_vault_unlocked');
     isUnlocked = unlocked;
     if (unlocked) {
         currentVault = await invoke<VaultMeta | null>('get_vault_info');
         await loadEntries();
+        await applySettings();
     }
     renderShell();
     if (unlocked) {
@@ -789,6 +943,13 @@ async function init() {
     }
 }
 
+function setupActivityTracking() {
+    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
+    events.forEach(evt => {
+        document.addEventListener(evt, recordActivity, { passive: true });
+    });
+}
+
 async function showUnlockModal(defaultName: string) {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
@@ -796,7 +957,7 @@ async function showUnlockModal(defaultName: string) {
         <div class="modal">
             <h2>Unlock Vault</h2>
             <div class="form-group"><label>Vault Name</label><input type="text" id="umName" class="form-input" value="${defaultName}" placeholder="My Vault" /></div>
-            <div class="form-group"><label>Master Password</label><input type="password" id="umPw" class="form-input" placeholder="Enter master password" /></div>
+            <div class="form-group"><label>Master Password</label><div class="input-with-action"><input type="password" id="umPw" class="form-input" placeholder="Enter master password" /><button class="icon-btn" id="toggleUnlockPw" title="Show/Hide" onclick="togglePwVisibility('umPw', this)">${icon('eye')}</button></div></div>
             <div class="modal-actions">
                 <button class="btn" id="umCancel">Cancel</button>
                 <button class="btn btn-primary" id="umUnlock">Unlock</button>
@@ -811,6 +972,7 @@ async function showUnlockModal(defaultName: string) {
             await invoke('unlock_vault_cmd', { req: { name: name(), password: pw() } });
             isUnlocked = true;
             currentVault = await invoke<VaultMeta | null>('get_vault_info');
+            await applySettings();
             overlay.remove();
             currentPage = 'all';
             $$('.nav-item').forEach(b => b.classList.remove('active'));

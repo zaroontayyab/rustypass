@@ -255,7 +255,8 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
                         if let Some(path) = path_clone {
                             if let Some(data) = st.data.as_ref() {
                                 if let Some(dek) = st.dek.as_ref() {
-                                    let _ = crate::vault::save_vault(&path, data, dek);
+                                    let settings = st.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+                                    let _ = crate::vault::save_vault(&path, data, dek, &settings);
                                 }
                             }
                         }
@@ -287,7 +288,8 @@ fn handle_request(state: &Arc<Mutex<AppState>>, raw: &[u8]) -> serde_json::Value
                         if let Some(path) = path_clone {
                             if let Some(data) = st.data.as_ref() {
                                 if let Some(dek) = st.dek.as_ref() {
-                                    let _ = crate::vault::save_vault(&path, data, dek);
+                                    let settings = st.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+                                    let _ = crate::vault::save_vault(&path, data, dek, &settings);
                                 }
                             }
                         }

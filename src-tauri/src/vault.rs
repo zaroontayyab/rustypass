@@ -3,7 +3,7 @@ use crate::crypto::{
     random_bytes,
 };
 use crate::error::Result;
-use crate::models::{EncryptedVault, VaultData, VaultMeta, VAULT_FORMAT_VERSION};
+use crate::models::{EncryptedVault, VaultData, VaultMeta, VaultSettings, VAULT_FORMAT_VERSION};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -99,6 +99,7 @@ pub fn create_vault(name: &str, password: &str) -> Result<(PathBuf, [u8; 32])> {
         encrypted_kek,
         encrypted_data,
         checksum,
+        settings: VaultSettings::default(),
     };
 
     let bytes = serde_json::to_vec(&vault).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
@@ -120,7 +121,13 @@ pub fn unlock_vault(path: &Path, password: &str) -> Result<(VaultMeta, VaultData
     }
 
     let mut kek = derive_kek(password.as_bytes(), &vault.salt)?;
-    let dek = decrypt_dek(&vault.encrypted_kek, &kek.bytes)?;
+    let dek = decrypt_dek(&vault.encrypted_kek, &kek.bytes)
+        .map_err(|e| match e {
+            crate::error::RustyPassError::CryptoError(_) => {
+                crate::error::RustyPassError::InvalidPassword
+            }
+            other => other,
+        })?;
 
     let plain = decrypt_with_dek(&vault.encrypted_data, &dek)?;
 
@@ -131,7 +138,7 @@ pub fn unlock_vault(path: &Path, password: &str) -> Result<(VaultMeta, VaultData
     let mut plain_zero = plain;
     plain_zero.zeroize();
 
-    // Load meta from the first entry or store separately - for now we reconstruct
+    // Load meta from the vault file - settings are persisted in EncryptedVault
     let meta = VaultMeta {
         id: path.file_stem().unwrap_or_default().to_string_lossy().to_string(),
         name: path.file_stem().unwrap_or_default().to_string_lossy().to_string(),
@@ -139,13 +146,13 @@ pub fn unlock_vault(path: &Path, password: &str) -> Result<(VaultMeta, VaultData
         updated_at: chrono::Utc::now(),
         version: vault.version,
         recovery_key_salt: None,
-        settings: Default::default(),
+        settings: vault.settings,
     };
 
     Ok((meta, data, dek))
 }
 
-pub fn save_vault(path: &Path, data: &VaultData, dek: &[u8; 32]) -> Result<()> {
+pub fn save_vault(path: &Path, data: &VaultData, dek: &[u8; 32], settings: &crate::models::VaultSettings) -> Result<()> {
     let bytes = fs::read(path).map_err(|e| crate::error::RustyPassError::IoError(e.to_string()))?;
     let vault: EncryptedVault = serde_json::from_slice(&bytes).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
 
@@ -159,6 +166,7 @@ pub fn save_vault(path: &Path, data: &VaultData, dek: &[u8; 32]) -> Result<()> {
         encrypted_kek: vault.encrypted_kek,
         encrypted_data,
         checksum,
+        settings: settings.clone(),
     };
 
     let bytes = serde_json::to_vec(&updated_vault).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
@@ -175,7 +183,13 @@ pub fn change_password(path: &Path, old_password: &str, new_password: &str) -> R
     let vault: EncryptedVault = serde_json::from_slice(&bytes).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
 
     let mut old_kek = derive_kek(old_password.as_bytes(), &vault.salt)?;
-    let dek = decrypt_dek(&vault.encrypted_kek, &old_kek.bytes)?;
+    let dek = decrypt_dek(&vault.encrypted_kek, &old_kek.bytes)
+        .map_err(|e| match e {
+            crate::error::RustyPassError::CryptoError(_) => {
+                crate::error::RustyPassError::InvalidPassword
+            }
+            other => other,
+        })?;
 
     let plain = decrypt_with_dek(&vault.encrypted_data, &dek)?;
     let _data: VaultData = serde_json::from_slice(&plain).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
@@ -191,6 +205,7 @@ pub fn change_password(path: &Path, old_password: &str, new_password: &str) -> R
         encrypted_kek: new_encrypted_kek,
         encrypted_data: vault.encrypted_data.clone(),
         checksum: compute_checksum(&vault.encrypted_data),
+        settings: vault.settings.clone(),
     };
 
     let bytes = serde_json::to_vec(&updated_vault).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
@@ -361,6 +376,7 @@ mod tests {
             encrypted_kek,
             encrypted_data,
             checksum,
+            settings: VaultSettings::default(),
         };
 
         let bytes = serde_json::to_vec(&vault).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;
@@ -457,6 +473,7 @@ mod tests {
             encrypted_kek: new_encrypted_kek,
             encrypted_data: vault.encrypted_data.clone(),
             checksum: compute_checksum(&vault.encrypted_data),
+            settings: vault.settings.clone(),
         };
 
         let bytes = serde_json::to_vec(&updated_vault).map_err(|e| crate::error::RustyPassError::SerializationError(e.to_string()))?;

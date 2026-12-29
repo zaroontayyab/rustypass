@@ -373,13 +373,14 @@ pub fn update_settings(
     if let Some(v) = req.accent_color {
         meta.settings.accent_color = v;
     }
+    let settings_clone = meta.settings.clone();
     meta.updated_at = chrono::Utc::now();
     let path_clone = s.vault_path.clone();
     let data_clone = s.data.clone();
     let dek_clone = s.dek;
     drop(s);
     if let (Some(path), Some(data), Some(dek)) = (path_clone, data_clone, dek_clone) {
-        let _ = crate::vault::save_vault(&path, &data, &dek);
+        let _ = crate::vault::save_vault(&path, &data, &dek, &settings_clone);
     }
     Ok(())
 }
@@ -518,7 +519,8 @@ pub fn create_entry(req: CreateEntryRequest, state: State<'_, VaultState>) -> Re
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(id)
@@ -586,7 +588,8 @@ pub fn update_entry(req: UpdateEntryRequest, state: State<'_, VaultState>) -> Re
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(())
@@ -606,7 +609,8 @@ pub fn delete_entry(req: DeleteEntryRequest, state: State<'_, VaultState>) -> Re
             let s2 = state.lock().map_err(|e| e.to_string())?;
             let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
             let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-            save_vault(&path, data2, &dek).map_err(err)?;
+            let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+            save_vault(&path, data2, &dek, &settings).map_err(err)?;
         }
     }
     Ok(removed)
@@ -659,7 +663,8 @@ pub fn create_folder(req: CreateFolderRequest, state: State<'_, VaultState>) -> 
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(folder)
@@ -682,7 +687,8 @@ pub fn update_folder(req: UpdateFolderRequest, state: State<'_, VaultState>) -> 
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(folder_clone)
@@ -702,7 +708,8 @@ pub fn delete_folder(req: DeleteFolderRequest, state: State<'_, VaultState>) -> 
             let s2 = state.lock().map_err(|e| e.to_string())?;
             let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
             let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-            save_vault(&path, data2, &dek).map_err(err)?;
+            let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+            save_vault(&path, data2, &dek, &settings).map_err(err)?;
         }
     }
     Ok(removed)
@@ -735,7 +742,8 @@ pub fn create_tag(req: CreateTagRequest, state: State<'_, VaultState>) -> Result
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(tag)
@@ -805,7 +813,8 @@ pub fn duplicate_entry(id: String, state: State<'_, VaultState>) -> Result<Strin
         let s2 = state.lock().map_err(|e| e.to_string())?;
         let data2 = s2.data.as_ref().ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
         let dek = s2.dek.ok_or_else(|| RustyPassError::NoVaultUnlocked.to_string())?;
-        save_vault(&path, data2, &dek).map_err(err)?;
+        let settings = s2.meta.as_ref().map(|m| m.settings.clone()).unwrap_or_default();
+        save_vault(&path, data2, &dek, &settings).map_err(err)?;
     }
 
     Ok(id)

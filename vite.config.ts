@@ -9,4 +9,5 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  publicDir: "src-tauri/icons",
 });
