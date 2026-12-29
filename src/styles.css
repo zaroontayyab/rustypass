@@ -404,6 +404,10 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
   height: 28px;
   color: var(--text-muted);
 }
+.input-with-action.single-btn .form-input { padding-right: 40px; }
+.input-with-action.single-btn .icon-btn {
+  right: 4px;
+}
 .input-with-action .icon-btn:nth-of-type(1) { right: 36px; }
 .input-with-action .icon-btn:nth-of-type(2) { right: 4px; }
 .input-with-action .icon-btn:hover {
