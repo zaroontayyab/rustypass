@@ -1,1 +1,2 @@
 scripts/build-nsis.ps1 linguist-vendored
+extension/** linguist-vendored
